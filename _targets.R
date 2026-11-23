@@ -4,7 +4,8 @@
 library(targets)
 
 tar_option_set(packages = c("dplyr", "ggplot2", "mgcv",
-                            "sf", "maptiles", "tidyterra", "ggspatial"))
+                            "sf", "maptiles", "tidyterra", "ggspatial")) 
+
 tar_source(here::here("02_scriptsandmodels", "functions"))
 
 # settings -------------------------------------------------------------------
@@ -164,6 +165,12 @@ list(
   tar_target(model_figures, save_model_figures(models, model_dir), format = "file"),
   tar_target(fig_relative_yield, plot_relative_yield(moddata, file.path(model_dir, "yield_distance.png")), format = "file"),
   tar_target(fig_aic, plot_aic(models, file.path(model_dir, "aic_h1_h2.png")), format = "file"),
+  
+  tar_target(fig_model_matrix, plot_model_matrix(models, file.path(model_dir, "model_matrix_aic.png"), "Agroforestry, yield (t/ha)"), format = "file"),
+  tar_target(fig_model_matrix_rel, plot_model_matrix(models_rel, file.path(model_dir_rel, "model_matrix_aic.png"), "Agroforestry, relative yield"), format = "file"),
+  tar_target(fig_model_matrix_ctrl, plot_model_matrix(models_ctrl, file.path(model_dir_ctrl, "model_matrix_aic.png"), "Control, yield (t/ha)"), format = "file"),
+  tar_target(fig_model_matrix_ctrl_rel, plot_model_matrix(models_ctrl_rel, file.path(model_dir_ctrl_rel, "model_matrix_aic.png"), "Control, relative yield"), format = "file"),
+  
   tar_target(fig_swf_function, plot_swf_function(models, gamdata, file.path(model_dir, "m01d_swf_function.png")), format = "file"),
   tar_target(fig_distance_crop, plot_distance_by_crop(models, gamdata, file.path(model_dir, "m01c_distance_by_crop.png")), format = "file"),
   tar_target(fig_h2_space_swf, plot_heterogeneity_space(moddata, "swf_beyond", infield_var,
@@ -268,5 +275,6 @@ list(
   tar_target(sites, sort(unique(fields$field))),
   tar_target(site_maps, plot_field_map(fields, sites, out_dir = map_dir),
              pattern = map(sites), format = "file"),
-  tar_target(site_map_grid, plot_field_map_grid(fields, file.path(map_dir, "field_maps_grid.png")), format = "file")
+  tar_target(site_map_grid, plot_field_map_grid(fields, file.path(map_dir, "field_maps_grid.png")), format = "file"),
+  tar_target(swf_map_grid, plot_swf_map_grid(fields, f_swf, file.path(map_dir, "swf_maps_grid.png")), format = "file")
   )

@@ -708,3 +708,154 @@ plot_model_grid <- function(models, models_rel, models_ctrl, models_ctrl_rel, fi
   print(p)
   save_plot(p, file, 11, 10)
 }
+
+# SWF maps of all sites and years: 6 columns x 4 rows ----------------------------
+
+# binary SWF map of one year, cut to a site extent (EPSG:3035), as a factor raster
+swf_site_raster <- function(r_all, yr, bb) {
+  area <- sf::st_transform(sf::st_as_sfc(expand_bbox(bb, 50)), terra::crs(r_all))
+  r <- swf_binary(terra::crop(r_all, terra::vect(area)), yr)
+  r[r > 1] <- NA
+  if (!terra::same.crs(r, "EPSG:3035")) r <- terra::project(r, "EPSG:3035", method = "near")
+  r <- terra::as.int(r)
+  levels(r) <- data.frame(id = c(0, 1), swf = c("Open land", "Small woody features"))
+  r
+}
+
+# one panel: SWF raster and field outlines; scale bar and north arrow only if asked
+swf_map_panel <- function(fields, site, r, bb, title, scale = FALSE, north = FALSE) {
+  site_fields <- fields[fields$field == site, ]
+  p <- ggplot() +
+    tidyterra::geom_spatraster(data = r) +
+    scale_fill_manual(values = c("Open land" = "grey93", "Small woody features" = "#2E7D32"),
+                      limits = c("Open land", "Small woody features"),
+                      na.translate = FALSE, drop = FALSE, name = NULL) +
+    geom_sf(data = site_fields, aes(colour = control_field), fill = NA, linewidth = 0.8,
+            key_glyph = "path", show.legend = TRUE) +
+    scale_colour_manual(values = map_colours, labels = field_labels,
+                        limits = names(map_colours), drop = FALSE, name = NULL) +
+    coord_sf(crs = 3035, xlim = bb[c("xmin", "xmax")], ylim = bb[c("ymin", "ymax")],
+             expand = FALSE, datum = NA) +
+    labs(title = title) +
+    theme_void() +
+    theme(plot.title = element_text(size = 9, face = "bold", hjust = 0.5, margin = margin(b = 2)),
+          panel.border = element_rect(fill = NA, colour = "grey60", linewidth = 0.3))
+  if (scale) {
+    p <- p + ggspatial::annotation_scale(location = "bl", width_hint = 0.35, style = "bar",
+                                         height = grid::unit(0.15, "cm"), text_cex = 0.7, text_face = "bold",
+                                         pad_x = grid::unit(0.15, "cm"), pad_y = grid::unit(0.15, "cm"))
+  }
+  if (north) {
+    p <- p + ggspatial::annotation_north_arrow(location = "tr", which_north = "true",
+                                               height = grid::unit(0.7, "cm"), width = grid::unit(0.7, "cm"),
+                                               pad_x = grid::unit(0.1, "cm"), pad_y = grid::unit(0.1, "cm"),
+                                               style = ggspatial::north_arrow_fancy_orienteering())
+  }
+  p
+}
+
+plot_swf_map_grid <- function(fields, swf_raw_files, file, years = c("2015", "2018", "2021"),
+                              ncol = 6, asp = 0.75, width_cm = 24, height_cm = 16.5, dpi = 600) {
+  sites <- sort(unique(fields$field))
+  rasters <- stats::setNames(lapply(years, function(yr) swf_raw_raster(swf_raw_files, yr)), years)
+  both <- vapply(sites, function(s) all(names(map_colours) %in% fields$control_field[fields$field == s]), logical(1))
+  leg <- which(both)[1]   # legend from a site with both field types
+  panels <- list()
+  for (s in seq_along(sites)) {
+    bb <- site_extent(fields[fields$field == sites[s], ], asp = asp)
+    for (yr in years) {
+      p <- swf_map_panel(fields, sites[s], swf_site_raster(rasters[[yr]], yr, bb), bb,
+                         title = paste(sites[s], yr), scale = yr == years[1],
+                         north = length(panels) == 0)
+      p <- if (s == leg && yr == years[1]) {
+        p + guides(fill = guide_legend(order = 1),
+                   colour = guide_legend(order = 2, override.aes = list(linewidth = 2)))
+      } else {
+        p + guides(fill = "none", colour = "none")
+      }
+      panels[[length(panels) + 1]] <- p
+    }
+  }
+  p <- patchwork::wrap_plots(panels, ncol = ncol) +
+    patchwork::plot_layout(guides = "collect") +
+    patchwork::plot_annotation(caption = "Small woody features: Copernicus Land Monitoring Service (2015, 2018, 2021)") &
+    theme(legend.position = "bottom",
+          legend.text = element_text(size = 11),
+          legend.key.width = grid::unit(1.2, "cm"),
+          plot.margin = margin(3, 4, 3, 4),
+          plot.caption = element_text(size = 7, colour = "grey30"))
+  dir.create(dirname(file), recursive = TRUE, showWarnings = FALSE)
+  ggplot2::ggsave(file, p, width = width_cm, height = height_cm, units = "cm", dpi = dpi, bg = "white")
+  file
+}
+
+
+
+# model building blocks read from the formula ---------------------------------
+term_component <- function(t) {
+  dplyr::case_when(
+    t == "crop_unified" ~ "Crop",
+    t %in% c("treeage", "AFage", "PC1_c", "PC1_s", "sd_slope") ~ "Site",
+    grepl("^s\\(R,by=SWF", t) ~ "SWF rings",
+    grepl("^ti\\(swf_beyond,prop_swf_within", t) ~ "SWF beyond \u00d7 in-field",
+    grepl("^ti\\(l_shdi,prop_swf_within", t) ~ "Shannon \u00d7 in-field",
+    grepl("^ti\\(distance_to_tree_strip,treeage", t) ~ "Distance \u00d7 tree age",
+    grepl("distance_to_tree_strip.*by=crop_unified", t) ~ "Distance by crop",
+    grepl("distance_to_tree_strip", t) ~ "Distance",
+    grepl("swf_beyond", t) ~ "SWF beyond",
+    grepl("l_shdi", t) ~ "Shannon diversity",
+    t %in% c("l_contag", "l_ed") ~ "Contagion, edge density",
+    grepl("prop_swf_within", t) ~ "In-field complexity",
+    .default = NA_character_   # random effect s(key34) and anything else
+  )
+}
+term_form <- function(t) ifelse(grepl("^s\\(R,", t), "f", ifelse(grepl("^(s|ti|te)\\(", t), "s", "l"))
+
+component_order <- c("Crop", "Site", "SWF beyond", "SWF rings", "Shannon diversity", "Contagion, edge density",
+                     "Distance", "Distance by crop", "Distance \u00d7 tree age", "In-field complexity",
+                     "SWF beyond \u00d7 in-field", "Shannon \u00d7 in-field")
+
+# matrix of models x building blocks, coloured by AIC, with AIC and deviance explained
+plot_model_matrix <- function(models, file, title = NULL) {
+  nm <- vapply(models, `[[`, "", "name")
+  ylab <- stringr::str_wrap(vapply(models, `[[`, "", "hypothesis"), width = 60)
+  key <- data.frame(model = nm, row = factor(ylab, levels = rev(ylab)))
+  cmp <- model_comparison(models)
+
+  comp <- dplyr::bind_rows(lapply(models, function(m) {
+    t <- strsplit(sub("^[^~]*~", "", gsub("\\s+", "", m$formula)), "+", fixed = TRUE)[[1]]
+    data.frame(model = m$name, component = term_component(t), form = term_form(t))
+  })) |>
+    dplyr::filter(!is.na(component)) |>
+    dplyr::summarise(form = paste(sort(unique(form)), collapse = "/"), .by = c(model, component)) |>
+    dplyr::left_join(dplyr::select(cmp, model, AIC_ML), by = "model") |>
+    dplyr::left_join(key, by = "model")
+
+  comps <- component_order[component_order %in% comp$component]
+  stat_cols <- c("AIC (ML)", "Dev. expl.")
+  xlv <- c(comps, " ", stat_cols)
+  grid <- merge(key, data.frame(component = comps))
+  stats <- cmp |>
+    dplyr::transmute(model, "AIC (ML)" = sprintf("%.0f", AIC_ML),
+                     "Dev. expl." = sprintf("%.1f %%", 100 * deviance_explained_REML)) |>
+    tidyr::pivot_longer(-model, names_to = "component", values_to = "label") |>
+    dplyr::left_join(key, by = "model")
+  best <- dplyr::filter(stats, model == cmp$model[which.min(cmp$AIC_ML)])
+
+  p <- ggplot(mapping = aes(factor(component, levels = xlv), row)) +
+    geom_tile(data = grid, fill = "grey95", colour = "white", linewidth = 0.8) +
+    geom_tile(data = comp, aes(fill = AIC_ML), colour = "white", linewidth = 0.8) +
+    geom_text(data = comp, aes(label = form), colour = "white", size = 3, fontface = "bold") +
+    geom_text(data = stats, aes(label = label), size = 3.2) +
+    geom_text(data = best, aes(label = label), size = 3.2, fontface = "bold") +
+    scale_x_discrete(drop = FALSE, position = "top") +
+    scale_fill_viridis_c(option = "mako", end = 0.8, name = "AIC (ML)") +
+    labs(x = NULL, y = NULL, title = title,
+         caption = "Filled cell = component in the model, coloured by AIC (ML), lower = better; s = smooth, l = linear, f = functional.\nDeviance explained from the REML fit, including the random intercept field \u00d7 year \u00d7 crop. Best model in bold.") +
+    theme_minimal(base_size = 11) +
+    theme(panel.grid = element_blank(),
+          axis.text.x.top = element_text(angle = 40, hjust = 0, vjust = 0),
+          plot.caption = element_text(size = 8, colour = "grey30", hjust = 0),
+          legend.position = "right")
+  save_plot(p, file, 12, 0.45 * length(models) + 2.5)
+}
