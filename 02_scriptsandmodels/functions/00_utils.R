@@ -1,11 +1,12 @@
 path_in <- function(...) here::here("01_inputdata", ...)
 
 # colours (NPG palette, ggsci): agroforestry vs control and their shades
-col_system <- c(agroforestry = "#00A087", control = "#7E6148")
-col_af_shades   <- c("#80D0C3", "#00A087", "#005A4C")
-col_ctrl_shades <- c("#BFB0A3", "#7E6148", "#4A3929")
-col_strip <- "#CCECE6"
-
+col_system <- c(agroforestry = "#6a1b9a", control = "#f6c24b")
+col_af_shades   <- c("#b83f7b", "#6a1b9a", "#3d0e39")
+col_ctrl_shades <- c("#f7e6a0", "#f6c24b", "#FF9F1C")
+col_strip <- "white"
+map_colours  <- c(agroforestry = "#6a1b9a",   # purple
+                  control      = "#FF9F1C")   # tangerine 
 path_out <- function(...) here::here("03_outputdata", ...)
 
 res_dir <- function(...) {

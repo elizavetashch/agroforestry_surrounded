@@ -1,3 +1,10 @@
+model_index <- function(models, model) {
+  nm <- vapply(models, `[[`, "", "name")
+  i <- which(nm == model | startsWith(nm, paste0(model, "_")))
+  if (length(i) != 1) stop("model '", model, "' found ", length(i), " times. Available: ", paste(nm, collapse = ", "))
+  i
+}
+
 model_comparison <- function(models) {
   dplyr::bind_rows(lapply(models, function(m) {
     s <- summary(m$fit)
@@ -146,7 +153,7 @@ plot_relative_yield <- function(moddata, file, y = "yield_tha", ylab = "Yield (t
     stat_summary(fun.data = mean_se, geom = "pointrange", colour = "black", size = 0.3) +
     facet_wrap(~ crop_unified, scales = "free_y") +
     ggsci::scale_colour_npg() +
-        labs(x = "Distance to tree strip (m)", y = ylab, colour = "Site") +
+        labs(x = "Distance to tree strip (m)", y = ylab, colour = "Field") +
     theme_bw(base_size = 12) +
     theme(legend.position = "bottom",
           strip.background = element_rect(fill = col_strip, colour = "grey30"),
@@ -169,7 +176,7 @@ random_labels <- function(m) {
 }
 
 plot_distance_by_crop <- function(models, data, file, model = "m01c", ylab = "Predicted yield (t/ha)") {
-  m <- models[[which(vapply(models, `[[`, "", "name") == model)]]$fit
+  m <- models[[model_index(models, model)]]$fit
   grid <- expand.grid(distance_to_tree_strip = seq(min(data$distance_to_tree_strip),
                                                    max(data$distance_to_tree_strip), length.out = 100),
                       crop_unified = levels(data$crop_unified))
@@ -197,7 +204,7 @@ plot_aic <- function(models, file) {
     dplyr::mutate(model = factor(model, levels = rev(vapply(models, `[[`, "", "name"))),
                   hypothesis_group = dplyr::case_when(
                     model == "m01d"              ~ "SWF functional effect",
-                    grepl("^m00|^m01", model)    ~ "H1: in-field heterogeneity",
+                    grepl("^m01d", model)        ~ "SWF functional effect",
                     .default                     = "H2: beyond x in-field interaction"))
   p <- ggplot(d, aes(delta_AIC, model, fill = hypothesis_group)) +
     geom_col() +
@@ -211,7 +218,7 @@ plot_aic <- function(models, file) {
 
 # functional SWF effect beta(r): weight of woody features in each 100 m ring
 plot_swf_function <- function(models, data, file, model = "m01d") {
-  m <- models[[which(vapply(models, `[[`, "", "name") == model)]]$fit
+  m <- models[[model_index(models, model)]]$fit
   r <- seq(min(data$R), max(data$R), length.out = 100)
   nd <- typical_rows(data, length(r))
   nd$R <- matrix(r, ncol = 1)
@@ -239,7 +246,7 @@ plot_heterogeneity_space <- function(moddata, beyond, infield, file) {
     geom_point(size = 3) +
     ggsci::scale_colour_npg() +
     labs(x = paste("Beyond-field heterogeneity:", beyond),
-         y = paste("In-field complexity:", infield), colour = "Site") +
+         y = paste("In-field complexity:", infield), colour = "field") +
     theme_bw()
   save_plot(p, file, 7, 5)
 }
@@ -263,8 +270,8 @@ plot_interaction_raw <- function(moddata, beyond, infield, file) {
   save_plot(p, file, 7, 5)
 }
 
-plot_interaction_model <- function(models, data, beyond, infield, file, model = "m02d") {
-  m <- models[[which(vapply(models, `[[`, "", "name") == model)]]$fit
+plot_interaction_model <- function(models, data, beyond, infield, file, model = "m02d_c.s.b.d.bc.bt.int_swf.int_shdi") {
+  m <- models[[model_index(models, model)]]$fit
   q <- stats::quantile(data[[infield]], c(0.1, 0.5, 0.9), na.rm = TRUE)
   grid <- expand.grid(b = seq(min(data[[beyond]]), max(data[[beyond]]), length.out = 100), i = q)
   nd <- typical_rows(data, nrow(grid))
@@ -406,9 +413,9 @@ plot_field_profiles <- function(moddata_all, file, y = "yield_tha", ylab = "Yiel
 
 # parametric effects of one model, fitted separately for agroforestry and control,
 # as % change in yield with 95% CI
-plot_effects_compare <- function(models_af, models_ctrl, file, model = "m02d") {
+plot_effects_compare <- function(models_af, models_ctrl, file, model = "m02d_c.s.b.d.bc.bt.int_swf.int_shdi") {
   pick <- function(models, system) {
-    m <- models[vapply(models, `[[`, "", "name") == model]
+    m <- models[model_index(models, model)]
     model_terms(m) |> dplyr::mutate(control_field = system)
   }
   d <- dplyr::bind_rows(pick(models_af, "agroforestry"), pick(models_ctrl, "control")) |>
@@ -437,7 +444,7 @@ plot_effects_compare <- function(models_af, models_ctrl, file, model = "m02d") {
 # in one forest plot: one row per model, one bar per set, % change with 95% CI;
 # CIs wider than `cap` % are cut at `cap` so one unstable estimate does not squash a panel
 plot_coef_forest_sets <- function(model_sets, file,
-                                  colours = c("#00A087", "#3C5488", "#7E6148"), cap = 200) {
+                                  colours = c("#6A3D9A", "#3C5488", "#FF9F1C"), cap = 200) {
   lv <- unique(unlist(lapply(model_sets, function(ms) vapply(ms, `[[`, "", "name"))))
   d <- dplyr::bind_rows(lapply(names(model_sets), function(s) {
     dplyr::mutate(model_terms(model_sets[[s]]), set = s)
@@ -470,4 +477,234 @@ plot_coef_forest_sets <- function(model_sets, file,
           strip.text = element_text(size = 12))
   print(p)
   save_plot(p, file, 18, 18)
+}
+
+
+
+# Field maps: satellite image, agroforestry and control field outlines, scale, north arrow, Germany inset ----
+
+# polygon layer, kept in ETRS89-LAEA (EPSG:3035); shapefiles cut column names to
+# 10 characters, so the system column may be called "control_fi"
+read_fields <- function(path, field_col = "field", crs = 3035) {
+  fields <- sf::st_read(path, quiet = TRUE) |> sf::st_make_valid() |> sf::st_transform(crs)
+  sys_col <- grep("^control", names(fields), value = TRUE)[1]
+  if (!field_col %in% names(fields) || is.na(sys_col)) {
+    stop("read_fields: need a '", field_col, "' and a 'control_field' column; found: ",
+         paste(names(fields), collapse = ", "))
+  }
+  fields$field <- short_field_name(fields[[field_col]])
+  fields$control_field <- factor(tolower(trimws(fields[[sys_col]])), levels = names(col_system))
+  if (anyNA(fields$control_field)) stop("read_fields: control_field must be 'agroforestry' or 'control'")
+  fields
+}
+
+# which fields have which system (Gladbacherhof and IhingerHof: agroforestry only)
+summarise_fields <- function(fields) {
+  as.data.frame.matrix(table(fields$field, fields$control_field))
+}
+
+
+expand_bbox <- function(bb, dist) {
+  bb[c("xmin", "ymin")] <- bb[c("xmin", "ymin")] - dist
+  bb[c("xmax", "ymax")] <- bb[c("xmax", "ymax")] + dist
+  bb
+}
+
+# outline colours for the satellite maps (high contrast on green/brown imagery)
+map_colours  <- c(agroforestry = "#6A3D9A",   # purple
+                  control      = "#FF9F1C")   # tangerine
+field_labels <- c(agroforestry = "Agroforestry", control = "Control")
+
+# one map per site: agroforestry and control field on the satellite image
+plot_field_map <- function(fields, site, out_dir,
+                           buffer_m = 150, zoom = 17, provider = "Esri.WorldImagery",
+                           cachedir = file.path(tempdir(), "maptiles"),
+                           width_cm = 16, dpi = 300) {
+  site_fields <- fields[fields$field == site, ]
+  plot_bb <- expand_bbox(sf::st_bbox(site_fields), buffer_m)
+  tile_area <- sf::st_as_sfc(expand_bbox(plot_bb, buffer_m))   # larger, so no empty corners after reprojection
+  dir.create(cachedir, recursive = TRUE, showWarnings = FALSE)
+  img <- maptiles::get_tiles(tile_area, provider = provider, zoom = zoom,
+                             crop = TRUE, project = TRUE, cachedir = cachedir)
+  
+  p <- ggplot() +
+    tidyterra::geom_spatraster_rgb(data = img) +
+    geom_sf(data = site_fields, fill = NA, colour = "white", linewidth = 2.2) +   # halo for contrast
+    geom_sf(data = site_fields, aes(colour = control_field), fill = NA, linewidth = 1) +
+    scale_colour_manual(values = map_colours, labels = field_labels, name = NULL, drop = TRUE) +
+    ggspatial::annotation_scale(location = "bl", width_hint = 0.25, style = "bar",
+                                text_col = "white", line_col = "white", text_cex = 0.8) +
+    ggspatial::annotation_north_arrow(
+      location = "tr", which_north = "true",
+      height = grid::unit(1.2, "cm"), width = grid::unit(1.2, "cm"),
+      style = ggspatial::north_arrow_fancy_orienteering(text_col = "white", line_col = "white",
+                                                        fill = c("white", "white"))) +
+    coord_sf(crs = 3035, xlim = plot_bb[c("xmin", "xmax")], ylim = plot_bb[c("ymin", "ymax")],
+             expand = FALSE, datum = NA) +
+    labs(title = site, caption = maptiles::get_credit(provider)) +
+    theme_void() +
+    theme(plot.title = element_text(face = "bold", size = 13),
+          plot.caption = element_text(size = 6, colour = "grey30"),
+          legend.position = "inside",
+          legend.position.inside = c(0.02, 0.98),
+          legend.justification = c(0, 1),
+          legend.background = element_rect(fill = scales::alpha("white", 0.85), colour = NA),
+          legend.margin = margin(4, 6, 4, 6))
+  
+  asp <- (plot_bb[["ymax"]] - plot_bb[["ymin"]]) / (plot_bb[["xmax"]] - plot_bb[["xmin"]])
+  height_cm <- min(width_cm * asp + 1.5, 24)
+  dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+  file <- file.path(out_dir, paste0("map_", gsub("[^A-Za-z0-9_-]", "_", site), ".png"))
+  ggplot2::ggsave(file, p, width = width_cm, height = height_cm, units = "cm", dpi = dpi, bg = "white")
+  file
+}
+
+# Grid of all site maps for the paper ------------------------------------------
+
+# extent around the fields of one site with a fixed height/width ratio, so all panels match
+site_extent <- function(site_fields, buffer_m = 150, asp = 0.62) {
+  bb <- expand_bbox(sf::st_bbox(site_fields), buffer_m)
+  w <- bb[["xmax"]] - bb[["xmin"]]
+  h <- bb[["ymax"]] - bb[["ymin"]]
+  if (h / w < asp) {
+    d <- (w * asp - h) / 2
+    bb[c("ymin", "ymax")] <- bb[c("ymin", "ymax")] + c(-d, d)
+  } else {
+    d <- (h / asp - w) / 2
+    bb[c("xmin", "xmax")] <- bb[c("xmin", "xmax")] + c(-d, d)
+  }
+  bb
+}
+
+# one panel of the grid: imagery, field outlines, scale bar; north arrow only if asked
+field_map_panel <- function(fields, site, bb, north = FALSE, zoom = 17,
+                            provider = "Esri.WorldImagery",
+                            cachedir = file.path(tempdir(), "maptiles")) {
+  site_fields <- fields[fields$field == site, ]
+  dir.create(cachedir, recursive = TRUE, showWarnings = FALSE)
+  img <- maptiles::get_tiles(sf::st_as_sfc(expand_bbox(bb, 100)), provider = provider, zoom = zoom,
+                             crop = TRUE, project = TRUE, cachedir = cachedir)
+  p <- ggplot() +
+    tidyterra::geom_spatraster_rgb(data = img) +
+    geom_sf(data = site_fields, fill = NA, colour = "white", linewidth = 1.8) +
+    geom_sf(data = site_fields, aes(colour = control_field), fill = NA, linewidth = 0.9,
+            key_glyph = "path", show.legend = TRUE) +
+    scale_colour_manual(values = map_colours, labels = field_labels,
+                        limits = names(map_colours), drop = FALSE, name = NULL) +
+    ggspatial::annotation_scale(location = "bl", width_hint = 0.3, style = "bar",
+                                height = grid::unit(0.25, "cm"), text_cex = 1.1, text_face = "bold",
+                                text_col = "white", line_col = "white",
+                                pad_x = grid::unit(0.3, "cm"), pad_y = grid::unit(0.3, "cm")) +
+    coord_sf(crs = 3035, xlim = bb[c("xmin", "xmax")], ylim = bb[c("ymin", "ymax")],
+             expand = FALSE, datum = NA) +
+    labs(title = site) +
+    theme_void() +
+    theme(plot.title = element_text(face = "bold", size = 12, margin = margin(b = 3)))
+  if (north) {
+    p <- p + ggspatial::annotation_north_arrow(
+      location = "tr", which_north = "true",
+      height = grid::unit(1.1, "cm"), width = grid::unit(1.1, "cm"),
+      pad_x = grid::unit(0.25, "cm"), pad_y = grid::unit(0.25, "cm"),
+      style = ggspatial::north_arrow_fancy_orienteering(text_col = "white", line_col = "white",
+                                                        fill = c("white", "white")))
+  }
+  p
+}
+
+# all sites in one figure: 2 columns x 4 rows, one legend, one north arrow
+plot_field_map_grid <- function(fields, file, ncol = 2, asp = 0.62,
+                                width_cm = 17, height_cm = 23, dpi = 600,
+                                provider = "Esri.WorldImagery") {
+  sites <- sort(unique(fields$field))
+  both <- vapply(sites, function(s) all(names(map_colours) %in% fields$control_field[fields$field == s]), logical(1))
+  leg <- which(both)[1]   # the legend is taken from a site that has both field types
+  panels <- lapply(seq_along(sites), function(i) {
+    site_fields <- fields[fields$field == sites[i], ]
+    p <- field_map_panel(fields, sites[i], site_extent(site_fields, asp = asp),
+                         north = i == 1, provider = provider)
+    if (i == leg) {
+      p + guides(colour = guide_legend(override.aes = list(linewidth = 2.5)))
+    } else {
+      p + guides(colour = "none")
+    }
+  })
+  p <- patchwork::wrap_plots(panels, ncol = ncol) +
+    patchwork::plot_layout(guides = "collect") +
+    patchwork::plot_annotation(caption = maptiles::get_credit(provider)) &
+    theme(legend.position = "bottom",
+          legend.text = element_text(size = 14),
+          legend.key.width = grid::unit(1.6, "cm"),
+          legend.key.height = grid::unit(0.6, "cm"),
+          plot.caption = element_text(size = 7, colour = "grey30"),
+          plot.margin = margin(t = 8, r = 10, b = 20, l = 10))
+  dir.create(dirname(file), recursive = TRUE, showWarnings = FALSE)
+  ggplot2::ggsave(file, p, width = width_cm, height = height_cm, units = "cm", dpi = dpi, bg = "white")
+  file
+}
+
+
+# one model (default m02d_c.s.b.d.bc.bt.int_swf.int_shdi) for agroforestry and control, absolute and relative yield:
+# top row parametric effects (% change, 95% CI), bottom row smooth terms (edf, significance)
+plot_model_grid <- function(models, models_rel, models_ctrl, models_ctrl_rel, file,
+                            model = "m02d_c.s.b.d.bc.bt.int_swf.int_shdi", cap = 200) {
+  pick <- function(ms, system, response) {
+    m <- ms[model_index(ms, model)]
+    model_terms(m) |> dplyr::mutate(system = system, response = response)
+  }
+  resp <- c("Absolute yield (t/ha)", "Relative yield")
+  d <- dplyr::bind_rows(
+    pick(models, "agroforestry", resp[1]), pick(models_rel, "agroforestry", resp[2]),
+    pick(models_ctrl, "control", resp[1]), pick(models_ctrl_rel, "control", resp[2])
+  ) |>
+    dplyr::filter(term != "(Intercept)", term != "s(key34)") |>
+    dplyr::mutate(
+      term = nice_term(term),
+      system = factor(system, levels = c("agroforestry", "control")),
+      response = factor(response, levels = resp),
+      significant = factor(ifelse(p_value < 0.05, "p < 0.05", "n.s."), levels = c("p < 0.05", "n.s.")),
+      effect = pmin(100 * (exp(estimate) - 1), cap),
+      lwr = 100 * (exp(estimate - 1.96 * se) - 1),
+      upr = pmin(100 * (exp(estimate + 1.96 * se) - 1), cap)
+    )
+  
+  panel <- function(dd, x, xlab, ref, ci = FALSE) {
+    lv <- rev(unique(dd$term))
+    dd$y <- match(dd$term, lv) + ifelse(dd$system == "agroforestry", 0.15, -0.15)
+    p <- ggplot(dd, aes(.data[[x]], y, colour = system)) +
+      geom_vline(xintercept = ref, linetype = "dashed", colour = "grey50")
+    if (ci) p <- p + geom_errorbar(aes(xmin = lwr, xmax = upr), width = 0.15, orientation = "y")
+    p + geom_point(aes(shape = significant), size = 2.3, fill = "white", stroke = 0.9) +
+      facet_wrap(~ response, nrow = 1, scales = "free_x", drop = FALSE) +
+      scale_y_continuous(breaks = seq_along(lv), labels = lv) +
+      scale_colour_manual(values = col_system, labels = c(agroforestry = "Agroforestry", control = "Control"),
+                          name = NULL, drop = FALSE) +
+      scale_shape_manual(values = c("p < 0.05" = 16, "n.s." = 21), name = NULL, drop = FALSE) +
+      labs(x = xlab, y = NULL) +
+      theme_bw(base_size = 11) +
+      theme(panel.grid.minor = element_blank(),
+            strip.background = element_rect(fill = col_strip, colour = "grey30"),
+            strip.text = element_text(size = 11, face = "bold"))
+  }
+  par <- dplyr::filter(d, type == "parametric")
+  smo <- dplyr::filter(d, type == "smooth")
+  p_par <- panel(par, "effect", "Effect on yield (%) with 95% CI", 0, ci = TRUE)
+  p_smo <- panel(smo, "edf", "Effective degrees of freedom (1 = linear)", 1)
+  
+  fml <- function(ms) ms[[model_index(ms, model)]]$formula
+  wrap <- function(lab, f) paste(strwrap(paste0(lab, f), 150, exdent = 6), collapse = "\n")
+  title <- paste(wrap(paste0(model, ", agroforestry: "), fml(models)),
+                 wrap("control: ", fml(models_ctrl)), sep = "\n")
+  
+  p <- patchwork::wrap_plots(p_par, p_smo, ncol = 1) +
+    patchwork::plot_layout(heights = c(length(unique(par$term)), length(unique(smo$term))), guides = "collect") +
+    patchwork::plot_annotation(
+      title = title,
+      caption = paste0("Relative yield models without crop term. Confidence intervals above +", cap,
+                       "% are cut. Random intercept field \u00d7 year \u00d7 crop not shown.")) &
+    theme(legend.position = "bottom",
+          legend.text = element_text(size = 11),
+          plot.title = element_text(size = 8.5, family = "mono"),
+          plot.caption = element_text(size = 8, colour = "grey30"))
+  print(p)
+  save_plot(p, file, 11, 10)
 }

@@ -5,12 +5,14 @@ model_terms_library <- c(
   site      = "treeage + AFage + PC1_c + PC1_s + sd_slope",
   site_ctrl = "PC1_c + PC1_s + sd_slope",
   beyond_param = "s(swf_beyond, k = 3) + l_shdi + l_contag + l_ed",
+  beyondp_param = "swf_beyond + l_shdi + l_contag + l_ed",
   beyond    = "s(swf_beyond, k = 3) + s(l_shdi, k = 3) + l_contag + l_ed",
   beyond_fn = "s(R, by = SWF, k = 4) + s(l_shdi, k = 3) + l_contag + l_ed",
   dist      = "s(distance_to_tree_strip, k = 5)",
   dist_crop = "s(distance_to_tree_strip, k = 5, by = crop_unified)",
   dist_age  = "ti(distance_to_tree_strip, treeage, k = c(5, 5))",
   infield   = "s(prop_swf_within, k = 3)",
+  infield_p   = "prop_swf_within",
   int_swf   = "ti(swf_beyond, prop_swf_within, k = c(3, 3))",
   int_shdi  = "ti(l_shdi, prop_swf_within, k = c(3, 3))"
 )
@@ -26,32 +28,37 @@ model_formulas <- function(response = "yield_tha", crop_main = TRUE, control = F
     }
     paste(response, "~", paste(c(model_terms_library[keys], random_terms), collapse = " + "))
   }
+  baseline <- c("crop", "site")
   h1 <- c("crop", "site", "beyond")
   h1p <- c("crop", "site", "beyond_param")
   h2 <- c(h1, "dist_crop", "dist_age", "infield")
   h2p <- c(h1p, "dist_crop", "dist_age", "infield")
   
   specs <- list(
-    m00  = list(h = "H1 baseline: regional model without in-field heterogeneity", keys = h1),
-    m00p  = list(h = "H1 baseline: regional model without in-field heterogeneity", keys = h1p),
-    m01  = list(h = "H1: + distance to tree strip", keys = c(h1, "dist")),
-    m01p  = list(h = "H1: + distance to tree strip", keys = c(h1p, "dist")),
-    m01b = list(h = "H1: + distance to tree strip by crop", keys = c(h1, "dist_crop")),
-    m01bp = list(h = "H1: + distance to tree strip by crop", keys = c(h1p, "dist_crop")),
-    m01c = list(h = "H1: + distance by crop + distance x tree age", keys = c(h1, "dist_crop", "dist_age")),
-    m01cp = list(h = "H1: + distance by crop + distance x tree age", keys = c(h1p, "dist_crop", "dist_age")),
-    m01d = list(h = "SWF: m01c with the ring-resolved (functional) SWF effect instead of mean SWF",
+    m00_baseline  = list(h = "H1 baseline: regional model without in-field heterogeneity", keys = baseline),
+    m01_crop.site.beyond  = list(h = "H1 baseline: regional model without in-field heterogeneity", keys = h1),
+    m01p_crop.site.beyond  = list(h = "H1 baseline: regional model without in-field heterogeneity", keys = h1p),
+    m01pp_crop.site.beyond  = list(h = "H1 baseline: regional model without in-field heterogeneity", keys = c("crop", "site", "beyondp_param")),
+    m01_c.s.b.dist  = list(h = "H1: + distance to tree strip", keys = c(h1, "dist")),
+    m01p_c.s.b.dist  = list(h = "H1: + distance to tree strip", keys = c(h1p, "dist")),
+    m01b_c.s.b.dist.bycrop = list(h = "H1: + distance to tree strip by crop", keys = c(h1, "dist_crop")),
+    m01bp_c.s.b.dist.bycrop = list(h = "H1: + distance to tree strip by crop", keys = c(h1p, "dist_crop")),
+    m01c_c.s.b.dist.bycrop.bytage = list(h = "H1: + distance by crop + distance x tree age", keys = c(h1, "dist_crop", "dist_age")),
+    m01cp_c.s.b.dist.bycrop.bytage = list(h = "H1: + distance by crop + distance x tree age", keys = c(h1p, "dist_crop", "dist_age")),
+    m01cpp_c.s.b.dist.bycrop.bytage = list(h = "H1: + distance by crop + distance x tree age", keys = c("crop", "site", "beyond_param", "dist_crop", "dist_age")),
+    m01d_c.s.bfn.bycrop.bytage = list(h = "SWF: m01c with the ring-resolved (functional) SWF effect instead of mean SWF",
                 keys = c("crop", "site", "beyond_fn", "dist_crop", "dist_age")),
-    m01dp = list(h = "SWF: m01c with the ring-resolved (functional) SWF effect instead of mean SWF",
+    m01dp_c.s.bfn.bycrop.bytage = list(h = "SWF: m01c with the ring-resolved (functional) SWF effect instead of mean SWF",
                 keys = c("crop", "site", "beyond_param", "dist_crop", "dist_age")),
-    m02  = list(h = "H2 baseline: m01c + in-field complexity, no interaction", keys = h2),
-    m02p  = list(h = "H2 baseline: m01c + in-field complexity, no interaction", keys = h2p),
-    m02b = list(h = "H2: SWF beyond x in-field complexity", keys = c(h2, "int_swf")),
-    m02bp = list(h = "H2: SWF beyond x in-field complexity", keys = c(h2p, "int_swf")),
-    m02c = list(h = "H2: Shannon diversity x in-field complexity", keys = c(h2, "int_shdi")),
-    m02cp = list(h = "H2: Shannon diversity x in-field complexity", keys = c(h2p, "int_shdi")),
-    m02d = list(h = "H2: SWF beyond and Shannon diversity x in-field complexity", keys = c(h2, "int_swf", "int_shdi")),
-    m02dp = list(h = "H2: SWF beyond and Shannon diversity x in-field complexity", keys = c(h2p, "int_swf", "int_shdi"))
+    m02_c.s.b.dist.bycrop.bytage.swfwithin  = list(h = "H2 baseline: m01c + in-field complexity, no interaction", keys = h2),
+    m02p_c.s.b.dist.bycrop.bytage.swfwithin  = list(h = "H2 baseline: m01c + in-field complexity, no interaction", keys = h2p),
+    m02pp_c.s.bp.dist.bycrop.bytage.swfwithin  = list(h = "H2 baseline: m01c + in-field complexity, no interaction", keys = c("crop", "site", "beyondp_param", "dist_crop", "dist_age", "infield")),
+    m02b_c.s.b.d.bc.bt.int_swf = list(h = "H2: SWF beyond x in-field complexity", keys = c(h2, "int_swf")),
+    m02bp_c.s.b.d.bc.bt.int_swf = list(h = "H2: SWF beyond x in-field complexity", keys = c(h2p, "int_swf")),
+    m02c_c.s.b.d.bc.bt.int_shdi = list(h = "H2: Shannon diversity x in-field complexity", keys = c(h2, "int_shdi")),
+    m02cp_c.s.b.d.bc.bt.int_shdi = list(h = "H2: Shannon diversity x in-field complexity", keys = c(h2p, "int_shdi")),
+    m02d_c.s.b.d.bc.bt.int_swf.int_shdi = list(h = "H2: SWF beyond and Shannon diversity x in-field complexity", keys = c(h2, "int_swf", "int_shdi")),
+    m02dp_c.s.b.d.bc.bt.int_swf.int_shdi = list(h = "H2: SWF beyond and Shannon diversity x in-field complexity", keys = c(h2p, "int_swf", "int_shdi"))
   )
   
   out <- data.frame(

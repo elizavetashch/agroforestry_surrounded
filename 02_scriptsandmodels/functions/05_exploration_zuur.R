@@ -311,10 +311,10 @@ plot_site_map <- function(moddata, dffinal, file) {
   
   p <- ggplot() +
     geom_polygon(data = germany, aes(long, lat, group = group),
-                 fill = "white", colour = "grey30", linewidth = 0.4) +
+                 fill = "#d4d4d4", colour = "grey30", linewidth = 0.4) +
     geom_point(data = d, aes(lon, lat, size = n), colour = col_system[["agroforestry"]], alpha = 0.7) +
-    geom_text(data = d, aes(lon + 0.35, lat, label = paste0(field, " (n = ", n, ")")),
-              hjust = 0, size = 4.5) +
+    geom_text(data = d, aes(lon + 0.35, lat, label = paste0(field)),
+             hjust = 0, size = 4.5) +
     scale_size(range = c(2, 9)) +
     coord_quickmap(xlim = c(5.8, 17.5)) +
     theme_void() +
@@ -348,3 +348,83 @@ plot_season_yield <- function(moddata, dir, exclude = "maize") {
     save_table(tab, file.path(dir, "season_yield_without_maize.csv")))
 }
 
+# share of small woody features within the field: agroforestry vs control
+# (one value per field and SWF reference year; grey lines join the two fields of a site)
+plot_swf_within_system <- function(swf, file) {
+  d <- swf |>
+    dplyr::mutate(system = factor(control_field, levels = c("agroforestry", "control"),
+                                  labels = c("Agroforestry", "Control")))
+  n_lab <- dplyr::count(d, system)
+  p <- ggplot(d, aes(system, prop_swf_within)) +
+    geom_line(aes(group = interaction(field, swf_year)), colour = "grey75", linewidth = 0.4) +
+    geom_boxplot(aes(fill = system), width = 0.45, alpha = 0.35, outlier.shape = NA, colour = "grey30") +
+    geom_point(aes(colour = system, shape = factor(swf_year)), size = 2.4,
+               position = position_jitter(width = 0.06, height = 0, seed = 1)) +
+    geom_text(data = n_lab, aes(system, -Inf, label = paste0("n = ", n)), vjust = -0.6, size = 3.8) +
+    scale_fill_manual(values = unname(col_system), guide = "none") +
+    scale_colour_manual(values = unname(col_system), guide = "none") +
+    labs(x = NULL, y = "Proportion of small woody features within the field", shape = "SWF year") +
+    theme_bw(base_size = 13) +
+    theme(legend.position = "bottom", panel.grid.major.x = element_blank())
+  save_plot(p, file, 5.5, 5.5)
+}
+
+
+# table: share of small woody features within the field, agroforestry and control
+swf_within_table <- function(swf, dir) {
+  d <- dplyr::select(swf, field, control_field, swf_year, prop_swf_within) |>
+    dplyr::mutate(swf_year = as.character(swf_year))
+  by_field <- d |>
+    dplyr::mutate(column = paste(control_field, swf_year, sep = "_"),
+                  prop_swf_within = round(prop_swf_within, 3)) |>
+    dplyr::select(field, column, prop_swf_within) |>
+    tidyr::pivot_wider(names_from = column, values_from = prop_swf_within) |>
+    dplyr::arrange(field)
+  stats_fun <- function(x, by) {
+    dplyr::summarise(x, n = dplyr::n(), mean = mean(prop_swf_within), sd = stats::sd(prop_swf_within),
+                     min = min(prop_swf_within), max = max(prop_swf_within), .by = dplyr::all_of(by))
+  }
+  by_system <- dplyr::bind_rows(
+    stats_fun(d, c("control_field", "swf_year")),
+    dplyr::mutate(stats_fun(d, "control_field"), swf_year = "all years")
+  ) |>
+    dplyr::mutate(dplyr::across(c(mean, sd, min, max), \(x) round(x, 3))) |>
+    dplyr::arrange(control_field, swf_year)
+  c(save_table(by_field, file.path(dir, "swf_within_by_field.csv")),
+    save_table(by_system, file.path(dir, "swf_within_by_system.csv")))
+}
+
+# heatmap: in-field complexity (y) x SWF beyond the field (x), colour = yield;
+# surface = descriptive GAM smooth of field x system x year x crop means, points = fields
+plot_heterogeneity_heatmap <- function(moddata_all, file, y = "yield_rel_crop",
+                                       ylab = "Relative yield", too_far = 0.2) {
+  d <- moddata_all |>
+    dplyr::summarise(value = mean(.data[[y]]), n = dplyr::n(),
+                     .by = c(field, control_field, year, crop_unified, swf_beyond, prop_swf_within))
+  m <- mgcv::gam(value ~ te(swf_beyond, prop_swf_within, k = c(3, 3)), data = d,
+                 weights = n / mean(n), family = Gamma(link = "log"), method = "REML")
+  g <- expand.grid(swf_beyond = seq(min(d$swf_beyond), max(d$swf_beyond), length.out = 120),
+                   prop_swf_within = seq(min(d$prop_swf_within), max(d$prop_swf_within), length.out = 120))
+  g$fit <- as.numeric(stats::predict(m, g, type = "response"))
+  g$fit[mgcv::exclude.too.far(g$swf_beyond, g$prop_swf_within, d$swf_beyond, d$prop_swf_within,
+                              dist = too_far)] <- NA
+  pts <- d |>
+    dplyr::summarise(value = stats::weighted.mean(value, n),
+                     .by = c(field, control_field, swf_beyond, prop_swf_within)) |>
+    dplyr::mutate(system = factor(control_field, levels = c("agroforestry", "control"),
+                                  labels = c("Agroforestry", "Control")))
+  p <- ggplot(g, aes(swf_beyond, prop_swf_within)) +
+    geom_raster(aes(fill = fit), interpolate = TRUE) +
+    geom_point(data = pts, aes(fill = value, shape = system), size = 3.2, colour = "black", stroke = 0.7) +
+    scale_fill_viridis_c(name = ylab, na.value = NA) +
+    scale_shape_manual(values = c(Agroforestry = 21, Control = 24), name = NULL) +
+    scale_x_continuous(expand = c(0, 0)) +
+    scale_y_continuous(expand = c(0, 0)) +
+    labs(x = "Small woody features beyond the field (proportion)",
+         y = "In-field complexity (proportion of small woody features within the field)",
+         caption = "Surface: descriptive GAM smooth of field \u00d7 year \u00d7 crop means; blank = no data nearby.\nPoints: fields (mean over years and crops).") +
+    theme_bw(base_size = 12) +
+    theme(legend.position = "right", panel.grid = element_blank(),
+          plot.caption = element_text(size = 8, colour = "grey30"))
+  save_plot(p, file, 8, 6)
+}

@@ -3,7 +3,8 @@
 
 library(targets)
 
-tar_option_set(packages = c("dplyr", "ggplot2", "mgcv"))
+tar_option_set(packages = c("dplyr", "ggplot2", "mgcv",
+                            "sf", "maptiles", "tidyterra", "ggspatial"))
 tar_source(here::here("02_scriptsandmodels", "functions"))
 
 # settings -------------------------------------------------------------------
@@ -147,7 +148,11 @@ list(
   tar_target(mean_sd_check_ctrl, mean_sd_compare(moddata_ctrl, zuur_ctrl_dir), format = "file"),
   tar_target(add_season_croptype_ctrl, season_croptype(moddata_ctrl, zuur_ctrl_dir), format = "file"),
   tar_target(season_yield_ctrl, plot_season_yield(moddata_ctrl, zuur_ctrl_dir), format = "file"),
-  
+  tar_target(swf_within_system, plot_swf_within_system(swf, file.path(zuur_dir, "swf_within_af_vs_control.png")), format = "file"),
+  tar_target(swf_within_tables, swf_within_table(swf, zuur_dir), format = "file"),
+  tar_target(heatmap_rel, plot_heterogeneity_heatmap(moddata_all, file.path(zuur_dir, "heatmap_infield_beyond_relative_yield.png")), format = "file"),
+  tar_target(heatmap_abs, plot_heterogeneity_heatmap(moddata_all, file.path(zuur_dir, "heatmap_infield_beyond_yield_tha.png"),
+                                                     y = "yield_tha", ylab = "Yield (t/ha)"), format = "file"),
   # (3) modelling ----------------------------------------------------------------
   tar_target(gamdata, add_swf_matrix(moddata)),
   tar_target(model_spec, model_formulas()),
@@ -247,5 +252,21 @@ list(
   tar_target(fig_coef_forest_sets, plot_coef_forest_sets(list("Yield (t/ha)" = models, "Relative yield" = models_rel,
                                                               "Control" = models_ctrl, "Control relative yield" = models_ctrl_rel),
                                                          file.path(control_dir, "effects_parametric_all_sets.png"),
-                                                         colours = c("#00A087", "#3C5488", "#7E6148", "#E64B35")), format = "file")
+                                                         colours = c("#00A087", "#3C5488", "#7E6148", "#E64B35")), format = "file"),
+  tar_target(fig_m02d_grid, plot_model_grid(models, models_rel, models_ctrl, models_ctrl_rel,
+                                            file.path(control_dir, "effects_m02d_af_control.png")), format = "file"),
+  tar_target(fig_m01d_grid, plot_model_grid(models, models_rel, models_ctrl, models_ctrl_rel,
+                                            file.path(control_dir, "effects_m01d_af_control.png"),
+                                            model = "m01d_c.s.bfn.bycrop.bytage"), format = "file"),
+  
+  
+  # (9) maps of the agroforestry and control fields, one per site ------------------
+  tar_target(map_dir, res_dir("08_field_maps")),
+  tar_target(fields_file, path_in("fields", "FieldsPolygons.shp"), format = "file"),
+  tar_target(fields, read_fields(fields_file, field_col = "field")),
+  tar_target(field_overview, summarise_fields(fields)),
+  tar_target(sites, sort(unique(fields$field))),
+  tar_target(site_maps, plot_field_map(fields, sites, out_dir = map_dir),
+             pattern = map(sites), format = "file"),
+  tar_target(site_map_grid, plot_field_map_grid(fields, file.path(map_dir, "field_maps_grid.png")), format = "file")
   )
