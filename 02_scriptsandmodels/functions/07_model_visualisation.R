@@ -141,24 +141,24 @@ save_model_figures <- function(models, dir) {
   }))
 }
 
-plot_relative_yield <- function(moddata, file, y = "yield_tha", ylab = "Yield (t/ha)") {
+plot_distance_crop_yield <- function(moddata, file, y = "yield_tha", ylab = "Yield (t/ha)") {
   moddata$yield_plot <- moddata[[y]]
-  means <- moddata |>
-    dplyr::summarise(yield_plot = mean(yield_plot, na.rm = TRUE),
-                     .by = c(field, year, crop_unified, distance_to_tree_strip))
+  okabe_ito <- c("#E69F00", "#56B4E9", "#009E73", "#F0E442",
+                 "#0072B2", "#D55E00", "#CC79A7", "#999999")
   p <- ggplot(moddata, aes(distance_to_tree_strip, yield_plot)) +
-    geom_jitter(aes(colour = field), width = 0.3, height = 0, alpha = 0.25, size = 1.2) +
-    geom_line(data = means, aes(group = interaction(field, year), colour = field),
-              alpha = 0.6, linewidth = 0.4) +
-    stat_summary(fun.data = mean_se, geom = "pointrange", colour = "black", size = 0.3) +
+    geom_jitter(aes(colour = field), width = 0.3, height = 0, alpha = 0.45, size = 1.2) +
+    stat_summary(fun.data = mean_se, geom = "pointrange", colour = "black", size = 0.35) +
     facet_wrap(~ crop_unified, scales = "free_y") +
-    ggsci::scale_colour_npg() +
-        labs(x = "Distance to tree strip (m)", y = ylab, colour = "Field") +
+    scale_colour_manual(values = okabe_ito) +
+    guides(colour = guide_legend(override.aes = list(alpha = 1, size = 3))) +
+    labs(x = "Distance to tree strip (m)", y = ylab, colour = "Field") +
     theme_bw(base_size = 12) +
-    theme(legend.position = "bottom",
-          strip.background = element_rect(fill = col_strip, colour = "grey30"),
-          strip.text = element_text(size = 18))
-  save_plot(p, file, 10, 7)
+    theme(legend.position = "right",
+          legend.title = element_text(size = 15),
+          legend.text = element_text(size = 13),
+          strip.background = element_rect(fill = "#E6DDF0", colour = "grey30"),
+          strip.text = element_text(size = 20))
+  save_plot(p, file, 11, 7)
 }
 
 
@@ -217,7 +217,9 @@ plot_aic <- function(models, file) {
 }
 
 # functional SWF effect beta(r): weight of woody features in each 100 m ring
-plot_swf_function <- function(models, data, file, model = "m01d") {
+# functional SWF effect beta(r) as a ggplot object (purple for agroforestry, yellow for control)
+# functional SWF effect as % yield change per +step woody share in a ring
+swf_function_data <- function(models, data, model = "m01d", step = 0.1) {
   m <- models[[model_index(models, model)]]$fit
   r <- seq(min(data$R), max(data$R), length.out = 100)
   nd <- typical_rows(data, length(r))
@@ -226,18 +228,27 @@ plot_swf_function <- function(models, data, file, model = "m01d") {
   X <- stats::predict(m, nd, type = "lpmatrix")
   sm <- m$smooth[[which(vapply(m$smooth, `[[`, "", "label") == "s(R):SWF")]]
   cols <- sm$first.para:sm$last.para
-  d <- data.frame(r = r, beta = drop(X[, cols] %*% stats::coef(m)[cols]),
-                  se = sqrt(rowSums((X[, cols] %*% m$Vp[cols, cols]) * X[, cols])))
-  p <- ggplot(d, aes(r, beta)) +
-    geom_ribbon(aes(ymin = beta - 1.96 * se, ymax = beta + 1.96 * se), fill = "#3C5488", alpha = 0.25) +
-    geom_line(colour = "#3C5488") +
+  beta <- drop(X[, cols] %*% stats::coef(m)[cols])
+  se <- sqrt(rowSums((X[, cols] %*% m$Vp[cols, cols]) * X[, cols]))
+  data.frame(r = r,
+             eff = 100 * (exp(step * beta) - 1),
+             lwr = 100 * (exp(step * (beta - 1.96 * se)) - 1),
+             upr = 100 * (exp(step * (beta + 1.96 * se)) - 1))
+}
+
+swf_ylab <- "Yield change (%) per +10 %\nSWF increase at the distance"
+
+plot_swf_function <- function(models, data, file, model = "m01d",
+                              system = as.character(unique(data$control_field))[1]) {
+  colr <- col_system[[system]]
+  p <- ggplot(swf_function_data(models, data, model), aes(r, eff)) +
+    geom_ribbon(aes(ymin = lwr, ymax = upr), fill = colr, alpha = 0.25) +
+    geom_line(colour = colr, linewidth = 0.9) +
     geom_hline(yintercept = 0, linetype = "dashed", colour = "grey40") +
-    labs(x = "Distance of ring from field boundary (m)",
-         y = expression(beta(r) ~ "(effect of woody share on log yield)")) +
+    labs(x = "Distance from the field boundary (m)", y = swf_ylab) +
     theme_bw()
   save_plot(p, file, 7, 4.5)
 }
-
 # H2 -------------------------------------------------------------------------
 
 plot_heterogeneity_space <- function(moddata, beyond, infield, file) {
@@ -645,70 +656,69 @@ plot_field_map_grid <- function(fields, file, ncol = 2, asp = 0.62,
 
 # one model (default m02d_c.s.b.d.bc.bt.int_swf.int_shdi) for agroforestry and control, absolute and relative yield:
 # top row parametric effects (% change, 95% CI), bottom row smooth terms (edf, significance)
-plot_model_grid <- function(models, models_rel, models_ctrl, models_ctrl_rel, file,
-                            model = "m02d_c.s.b.d.bc.bt.int_swf.int_shdi", cap = 200) {
-  pick <- function(ms, system, response) {
-    m <- ms[model_index(ms, model)]
-    model_terms(m) |> dplyr::mutate(system = system, response = response)
+# left: parametric effects of one model (agroforestry vs control);
+# right: functional SWF effect of the SWF model for agroforestry (top) and control (bottom)
+plot_model_grid <- function(models, models_ctrl, data, data_ctrl, file,
+                            model = "m01d", swf_model = "m01d", cap = 200) {
+  pick <- function(ms, system) {
+    model_terms(ms[model_index(ms, model)]) |> dplyr::mutate(system = system)
   }
-  resp <- c("Absolute yield (t/ha)", "Relative yield")
-  d <- dplyr::bind_rows(
-    pick(models, "agroforestry", resp[1]), pick(models_rel, "agroforestry", resp[2]),
-    pick(models_ctrl, "control", resp[1]), pick(models_ctrl_rel, "control", resp[2])
-  ) |>
-    dplyr::filter(term != "(Intercept)", term != "s(key34)") |>
+  par <- dplyr::bind_rows(pick(models, "agroforestry"), pick(models_ctrl, "control")) |>
+    dplyr::filter(type == "parametric", term != "(Intercept)") |>
     dplyr::mutate(
       term = nice_term(term),
       system = factor(system, levels = c("agroforestry", "control")),
-      response = factor(response, levels = resp),
       significant = factor(ifelse(p_value < 0.05, "p < 0.05", "n.s."), levels = c("p < 0.05", "n.s.")),
       effect = pmin(100 * (exp(estimate) - 1), cap),
       lwr = 100 * (exp(estimate - 1.96 * se) - 1),
       upr = pmin(100 * (exp(estimate + 1.96 * se) - 1), cap)
     )
+  lv <- rev(unique(par$term))
+  par$y <- match(par$term, lv) + ifelse(par$system == "agroforestry", 0.15, -0.15)
   
-  panel <- function(dd, x, xlab, ref, ci = FALSE) {
-    lv <- rev(unique(dd$term))
-    dd$y <- match(dd$term, lv) + ifelse(dd$system == "agroforestry", 0.15, -0.15)
-    p <- ggplot(dd, aes(.data[[x]], y, colour = system)) +
-      geom_vline(xintercept = ref, linetype = "dashed", colour = "grey50")
-    if (ci) p <- p + geom_errorbar(aes(xmin = lwr, xmax = upr), width = 0.15, orientation = "y")
-    p + geom_point(aes(shape = significant), size = 2.3, fill = "white", stroke = 0.9) +
-      facet_wrap(~ response, nrow = 1, scales = "free_x", drop = FALSE) +
-      scale_y_continuous(breaks = seq_along(lv), labels = lv) +
-      scale_colour_manual(values = col_system, labels = c(agroforestry = "Agroforestry", control = "Control"),
-                          name = NULL, drop = FALSE) +
-      scale_shape_manual(values = c("p < 0.05" = 16, "n.s." = 21), name = NULL, drop = FALSE) +
-      labs(x = xlab, y = NULL) +
-      theme_bw(base_size = 11) +
-      theme(panel.grid.minor = element_blank(),
-            strip.background = element_rect(fill = col_strip, colour = "grey30"),
-            strip.text = element_text(size = 11, face = "bold"))
-  }
-  par <- dplyr::filter(d, type == "parametric")
-  smo <- dplyr::filter(d, type == "smooth")
-  p_par <- panel(par, "effect", "Effect on yield (%) with 95% CI", 0, ci = TRUE)
-  p_smo <- panel(smo, "edf", "Effective degrees of freedom (1 = linear)", 1)
+  p_par <- ggplot(par, aes(effect, y, colour = system)) +
+    geom_vline(xintercept = 0, linetype = "dashed", colour = "grey50") +
+    geom_errorbar(aes(xmin = lwr, xmax = upr), width = 0.15, orientation = "y") +
+    geom_point(aes(shape = significant), size = 2.3, fill = "white", stroke = 0.9) +
+    scale_y_continuous(breaks = seq_along(lv), labels = lv) +
+    scale_colour_manual(values = col_system, labels = c(agroforestry = "Agroforestry", control = "Control"),
+                        name = NULL, drop = FALSE) +
+    scale_shape_manual(values = c("p < 0.05" = 16, "n.s." = 21), name = NULL, drop = FALSE) +
+    labs(title = "Parametric effects", x = "Effect on yield (%) with 95% CI", y = NULL) +
+    theme_bw() +
+    theme(panel.grid.minor = element_blank())
   
-  fml <- function(ms) ms[[model_index(ms, model)]]$formula
-  wrap <- function(lab, f) paste(strwrap(paste0(lab, f), 150, exdent = 6), collapse = "\n")
-  title <- paste(wrap(paste0(model, ", agroforestry: "), fml(models)),
-                 wrap("control: ", fml(models_ctrl)), sep = "\n")
+  sw <- dplyr::bind_rows(
+    dplyr::mutate(swf_function_data(models, data, swf_model), system = "agroforestry"),
+    dplyr::mutate(swf_function_data(models_ctrl, data_ctrl, swf_model), system = "control")
+  ) |>
+    dplyr::mutate(panel = factor(system, levels = c("agroforestry", "control"),
+                                 labels = c("Agroforestry", "Control")))
   
-  p <- patchwork::wrap_plots(p_par, p_smo, ncol = 1) +
-    patchwork::plot_layout(heights = c(length(unique(par$term)), length(unique(smo$term))), guides = "collect") +
-    patchwork::plot_annotation(
-      title = title,
-      caption = paste0("Relative yield models without crop term. Confidence intervals above +", cap,
-                       "% are cut. Random intercept field \u00d7 year \u00d7 crop not shown.")) &
+  p_swf <- ggplot(sw, aes(r, eff, colour = system, fill = system)) +
+    geom_ribbon(aes(ymin = lwr, ymax = upr), alpha = 0.25, colour = NA) +
+    geom_line(linewidth = 0.9) +
+    geom_hline(yintercept = 0, linetype = "dashed", colour = "grey40") +
+    facet_wrap(~ panel, ncol = 1, scales = "free_y") +
+    scale_colour_manual(values = col_system, guide = "none") +
+    scale_fill_manual(values = col_system, guide = "none") +
+    labs(title = "Functional SWF effect", x = "Distance from the field boundary (m)", y = swf_ylab) +
+    theme_bw() +
+    theme(strip.background = element_blank(),
+          strip.text = element_text(size = 12, face = "plain", hjust = 0))
+  
+  p <- patchwork::wrap_plots(p_par, p_swf, ncol = 2, widths = c(1.3, 1)) +
+    patchwork::plot_layout(guides = "collect") +
+    patchwork::plot_annotation(tag_levels = list(c("a)", "b)"))) &
     theme(legend.position = "bottom",
-          legend.text = element_text(size = 11),
-          plot.title = element_text(size = 8.5, family = "mono"),
-          plot.caption = element_text(size = 8, colour = "grey30"))
+          legend.text = element_text(size = 14),
+          axis.text = element_text(size = 14),
+          axis.title = element_text(size = 18),
+          plot.title = element_text(size = 18, face = "bold"),
+          plot.tag = element_text(size = 18, face = "bold"))
   print(p)
-  save_plot(p, file, 11, 10)
+  save_plot(p, file, 14, 8)
 }
-
 # SWF maps of all sites and years: 6 columns x 4 rows ----------------------------
 
 # binary SWF map of one year, cut to a site extent (EPSG:3035), as a factor raster

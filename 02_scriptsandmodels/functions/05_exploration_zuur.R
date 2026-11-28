@@ -428,3 +428,35 @@ plot_heterogeneity_heatmap <- function(moddata_all, file, y = "yield_rel_crop",
           plot.caption = element_text(size = 8, colour = "grey30"))
   save_plot(p, file, 8, 6)
 }
+
+# heatmap of Pearson correlations (lower triangle), |r| >= threshold in bold
+plot_cor_heatmap <- function(df, vars, file, threshold = 0.7) {
+  vars <- numeric_cols(df, vars)
+  r <- stats::cor(df[vars], use = "pairwise.complete.obs")
+  lab <- c(treeage = "Tree age", AFage = "AF system age", l_shdi = "Shannon diversity",
+           l_contag = "Contagion", l_ed = "Edge density", l_np = "Number of patches",
+           mean_slope = "Slope mean", sd_slope = "Slope SD",
+           prop_swf_within = "SWF within field", swf_beyond = "SWF beyond field",
+           temp_C_mean = "Temperature", precip_mm_sum = "Precipitation", sun_MJ_m2_mean = "Solar radiation",
+           clay = "Clay", sand = "Sand", silt = "Silt", PC1_c = "PC1 climate", PC1_s = "PC1 soil")
+  nice <- unname(ifelse(vars %in% names(lab), lab[vars], vars))
+  d <- as.data.frame(as.table(r), stringsAsFactors = FALSE)
+  d$i <- match(d$Var1, vars)
+  d$j <- match(d$Var2, vars)
+  d <- d[d$i > d$j, ]
+  d$x <- factor(nice[d$j], levels = nice[-length(nice)])
+  d$y <- factor(nice[d$i], levels = rev(nice[-1]))
+  d$face <- ifelse(abs(d$Freq) >= threshold, "bold", "plain")
+  p <- ggplot(d, aes(x, y, fill = Freq)) +
+    geom_tile(colour = "white", linewidth = 0.6) +
+    geom_text(aes(label = sprintf("%.2f", Freq), fontface = face), size = 3) +
+    scale_fill_gradient2(low = "#3C5488", mid = "white", high = "#E64B35", midpoint = 0,
+                         limits = c(-1, 1), name = "Pearson r") +
+    coord_fixed() +
+    labs(x = NULL, y = NULL, caption = paste0("Bold: |r| \u2265 ", threshold)) +
+    theme_minimal(base_size = 11) +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1),
+          panel.grid = element_blank(),
+          plot.caption = element_text(size = 9, colour = "grey30"))
+  save_plot(p, file, 8, 7)
+}

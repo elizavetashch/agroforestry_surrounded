@@ -163,7 +163,7 @@ list(
   tar_target(model_dir, res_dir("03_models")),
   tar_target(model_tables, save_model_tables(models, model_dir), format = "file"),
   tar_target(model_figures, save_model_figures(models, model_dir), format = "file"),
-  tar_target(fig_relative_yield, plot_relative_yield(moddata, file.path(model_dir, "yield_distance.png")), format = "file"),
+  tar_target(fig_relative_yield, plot_distance_crop_yield(moddata, file.path(model_dir, "yield_distance.png")), format = "file"),
   tar_target(fig_aic, plot_aic(models, file.path(model_dir, "aic_h1_h2.png")), format = "file"),
   
   tar_target(fig_model_matrix, plot_model_matrix(models, file.path(model_dir, "model_matrix_aic.png"), "Agroforestry, yield (t/ha)"), format = "file"),
@@ -199,7 +199,7 @@ list(
   tar_target(fig_aic_rel, plot_aic(models_rel, file.path(model_dir_rel, "aic_h1_h2.png")), format = "file"),
   tar_target(fig_coef_forest_rel, plot_coef_forest(models_rel, file.path(model_dir_rel, "effects_parametric_all_models.png")), format = "file"),
   tar_target(fig_smooth_heatmap_rel, plot_smooth_heatmap(models_rel, file.path(model_dir_rel, "effects_smooth_all_models.png")), format = "file"),
-  tar_target(fig_relative_yield_rel, plot_relative_yield(moddata, file.path(model_dir_rel, "yield_distance.png"),
+  tar_target(fig_relative_yield_rel, plot_distance_crop_yield(moddata, file.path(model_dir_rel, "yield_distance.png"),
                                                          y = "yield_rel_crop", ylab = "Relative yield (yield / crop maximum)"), format = "file"),
   tar_target(fig_yield_by_field_rel, plot_yield_by_field(moddata, file.path(model_dir_rel, "yield_distance_by_field.png"),
                                                          y = "yield_rel_crop", ylab = "Relative yield (yield / crop maximum)"), format = "file"),
@@ -210,6 +210,8 @@ list(
                                                           file.path(model_dir_rel, "h2_model_swf.png")), format = "file"),
   tar_target(fig_h2_model_shdi_rel, plot_interaction_model(models_rel, gamdata, "l_shdi", infield_var,
                                                            file.path(model_dir_rel, "h2_model_shdi.png")), format = "file"),
+  tar_target(zuur5_heatmap, plot_cor_heatmap(moddata_base, collin_vars, file.path(zuur_dir, "step5_correlation_heatmap.png")), format = "file"),
+  tar_target(zuur5_heatmap_ctrl, plot_cor_heatmap(moddata_base_ctrl, collin_vars_ctrl, file.path(zuur_ctrl_dir, "step5_correlation_heatmap.png")), format = "file"),
   
   
   # (6) control comparison 
@@ -250,7 +252,8 @@ list(
   tar_target(model_figures_ctrl_rel, save_model_figures(models_ctrl_rel, model_dir_ctrl_rel), format = "file"),
   tar_target(fig_coef_forest_ctrl_rel, plot_coef_forest(models_ctrl_rel, file.path(model_dir_ctrl_rel, "effects_parametric_all_models.png")), format = "file"),
   tar_target(fig_smooth_heatmap_ctrl_rel, plot_smooth_heatmap(models_ctrl_rel, file.path(model_dir_ctrl_rel, "effects_smooth_all_models.png")), format = "file"),
-
+  tar_target(fig_swf_function_ctrl_rel, plot_swf_function(models_ctrl_rel, gamdata_ctrl, file.path(model_dir_ctrl_rel, "m01d_swf_function.png")), format = "file"),
+  
   # (8) agroforestry vs control: field profiles and model effects ---------------
   tar_target(fig_field_profiles, plot_field_profiles(moddata_all, file.path(control_dir, "field_profiles_yield.png")), format = "file"),
   tar_target(fig_field_profiles_rel, plot_field_profiles(moddata_all, file.path(control_dir, "field_profiles_relative_yield.png"),
@@ -260,11 +263,11 @@ list(
                                                               "Control" = models_ctrl, "Control relative yield" = models_ctrl_rel),
                                                          file.path(control_dir, "effects_parametric_all_sets.png"),
                                                          colours = c("#00A087", "#3C5488", "#7E6148", "#E64B35")), format = "file"),
-  tar_target(fig_m02d_grid, plot_model_grid(models, models_rel, models_ctrl, models_ctrl_rel,
-                                            file.path(control_dir, "effects_m02d_af_control.png")), format = "file"),
-  tar_target(fig_m01d_grid, plot_model_grid(models, models_rel, models_ctrl, models_ctrl_rel,
-                                            file.path(control_dir, "effects_m01d_af_control.png"),
-                                            model = "m01d_c.s.bfn.bycrop.bytage"), format = "file"),
+  tar_target(fig_m01d_grid, plot_model_grid(models, models_ctrl, gamdata, gamdata_ctrl,
+                                            file.path(control_dir, "effects_m01d_af_control.png")), format = "file"),
+  tar_target(fig_m01d_grid_rel, plot_model_grid(models_rel, models_ctrl_rel, gamdata, gamdata_ctrl,
+                                                file.path(control_dir, "effects_m01d_af_control_relative_yield.png")),
+             format = "file"),
   
   
   # (9) maps of the agroforestry and control fields, one per site ------------------
