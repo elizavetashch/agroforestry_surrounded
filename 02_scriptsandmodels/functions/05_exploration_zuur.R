@@ -314,7 +314,7 @@ plot_site_map <- function(moddata, dffinal, file) {
                  fill = "#d4d4d4", colour = "grey30", linewidth = 0.4) +
     geom_point(data = d, aes(lon, lat, size = n), colour = col_system[["agroforestry"]], alpha = 0.7) +
     geom_text(data = d, aes(lon + 0.35, lat, label = paste0(field)),
-             hjust = 0, size = 4.5) +
+             hjust = 0, size = 14 / ggplot2::.pt) +
     scale_size(range = c(2, 9)) +
     coord_quickmap(xlim = c(5.8, 17.5)) +
     theme_void() +
@@ -336,7 +336,7 @@ plot_season_yield <- function(moddata, dir, exclude = "maize") {
     geom_boxplot(fill = col_strip, outlier.shape = NA, width = 0.5) +
     geom_jitter(aes(colour = crop_unified), width = 0.15, height = 0, alpha = 0.4, size = 1.2) +
     ggsci::scale_colour_npg() +
-    geom_text(data = n_lab, aes(crop_season, -Inf, label = paste0("n = ", n)), vjust = -0.5, size = 4) +
+    geom_text(data = n_lab, aes(crop_season, -Inf, label = paste0("n = ", n)), vjust = -0.5, size = 14 / ggplot2::.pt) +
     labs(x = "Crop season", y = expression(Yield~(t~ha^-1)), colour = "Crop",
          caption = paste("Excluded:", paste(exclude, collapse = ", "))) +
     theme_bw(base_size = 14)
@@ -360,7 +360,7 @@ plot_swf_within_system <- function(swf, file) {
     geom_boxplot(aes(fill = system), width = 0.45, alpha = 0.35, outlier.shape = NA, colour = "grey30") +
     geom_point(aes(colour = system, shape = factor(swf_year)), size = 2.4,
                position = position_jitter(width = 0.06, height = 0, seed = 1)) +
-    geom_text(data = n_lab, aes(system, -Inf, label = paste0("n = ", n)), vjust = -0.6, size = 3.8) +
+    geom_text(data = n_lab, aes(system, -Inf, label = paste0("n = ", n)), vjust = -0.6, size = 14 / ggplot2::.pt) +
     scale_fill_manual(values = unname(col_system), guide = "none") +
     scale_colour_manual(values = unname(col_system), guide = "none") +
     labs(x = NULL, y = "Proportion of small woody features within the field", shape = "SWF year") +
@@ -433,7 +433,7 @@ plot_heterogeneity_heatmap <- function(moddata_all, file, y = "yield_rel_crop",
 plot_cor_heatmap <- function(df, vars, file, threshold = 0.7) {
   vars <- numeric_cols(df, vars)
   r <- stats::cor(df[vars], use = "pairwise.complete.obs")
-  lab <- c(treeage = "Tree age", AFage = "AF system age", l_shdi = "Shannon diversity",
+  lab <- c(treeage = "Tree age", ACSage = "ACS age", l_shdi = "Shannon diversity",
            l_contag = "Contagion", l_ed = "Edge density", l_np = "Number of patches",
            mean_slope = "Slope mean", sd_slope = "Slope SD",
            prop_swf_within = "SWF within field", swf_beyond = "SWF beyond field",
@@ -449,7 +449,7 @@ plot_cor_heatmap <- function(df, vars, file, threshold = 0.7) {
   d$face <- ifelse(abs(d$Freq) >= threshold, "bold", "plain")
   p <- ggplot(d, aes(x, y, fill = Freq)) +
     geom_tile(colour = "white", linewidth = 0.6) +
-    geom_text(aes(label = sprintf("%.2f", Freq), fontface = face), size = 3) +
+    geom_text(aes(label = sprintf("%.2f", Freq), fontface = face), size = 14 / ggplot2::.pt) +
     scale_fill_gradient2(low = "#3C5488", mid = "white", high = "#E64B35", midpoint = 0,
                          limits = c(-1, 1), name = "Pearson r") +
     coord_fixed() +
@@ -458,5 +458,5 @@ plot_cor_heatmap <- function(df, vars, file, threshold = 0.7) {
     theme(axis.text.x = element_text(angle = 45, hjust = 1),
           panel.grid = element_blank(),
           plot.caption = element_text(size = 9, colour = "grey30"))
-  save_plot(p, file, 8, 7)
+  save_plot(p, file, 13, 12)
 }

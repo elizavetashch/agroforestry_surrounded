@@ -39,11 +39,11 @@ model_terms <- function(models) {
 # readable names for model terms -----------------------------------------------
 
 term_labels <- c(
-  "treeage" = "Tree age", "AFage" = "Agroforestry system age", "PC1_c" = "PC1 climate",
+  "treeage" = "Tree age", "ACSage" = "ACS age", "PC1_c" = "PC1 climate",
   "PC1_s" = "PC1 soil", "l_contag" = "Contagion", "l_ed" = "Edge density", "sd_slope" = "Slope SD",
   "l_shdi" = "Shannon diversity",
   "s(swf_beyond)" = "SWF mean", "s(l_shdi)" = "Shannon diversity",
-  "s(prop_swf_within)" = "In-field complexity", "s(R):SWF" = "SWF rings (functional)",
+  "s(prop_swf_within)" = "In-field complexity", "s(R):SWF" = "SWF by distance from field boundary (functional)",
   "s(distance_to_tree_strip)" = "Distance", "ti(distance_to_tree_strip,treeage)" = "Distance x tree age",
   "ti(swf_beyond,prop_swf_within)" = "SWF mean x in-field complexity",
   "ti(l_shdi,prop_swf_within)" = "Shannon x in-field complexity", "s(key34)" = "Random: field x year x crop"
@@ -101,7 +101,7 @@ plot_smooth_heatmap <- function(models, file) {
   d$term <- factor(d$term, levels = order_terms)
   p <- ggplot(d, aes(model, term, fill = significance)) +
     geom_tile(colour = "white") +
-    geom_text(aes(label = sprintf("%.1f", edf)), size = 3) +
+    geom_text(aes(label = sprintf("%.1f", edf)), size = 14 / ggplot2::.pt) +
     scale_fill_manual(values = c("p < 0.001" = "#3C5488", "p < 0.01" = "#7E8FB8",
                                  "p < 0.05" = "#BEC7DC", "n.s." = "grey95"), drop = FALSE) +
     labs(x = NULL, y = NULL, fill = NULL, caption = "Numbers = effective degrees of freedom (1 = linear)") +
@@ -156,7 +156,7 @@ plot_distance_crop_yield <- function(moddata, file, y = "yield_tha", ylab = "Yie
     theme(legend.position = "right",
           legend.title = element_text(size = 15),
           legend.text = element_text(size = 13),
-          strip.background = element_rect(fill = "#E6DDF0", colour = "grey30"),
+          strip.background = element_rect(fill = "white", colour = "grey30"),
           strip.text = element_text(size = 20))
   save_plot(p, file, 11, 7)
 }
@@ -216,9 +216,8 @@ plot_aic <- function(models, file) {
   save_plot(p, file, 7, 4.5)
 }
 
-# functional SWF effect beta(r): weight of woody features in each 100 m ring
 # functional SWF effect beta(r) as a ggplot object (purple for agroforestry, yellow for control)
-# functional SWF effect as % yield change per +step woody share in a ring
+# functional SWF effect as % yield change per +step woody share at a distance from the field boundary
 swf_function_data <- function(models, data, model = "m01d", step = 0.1) {
   m <- models[[model_index(models, model)]]$fit
   r <- seq(min(data$R), max(data$R), length.out = 100)
@@ -319,7 +318,7 @@ significantterms <- function(models){
 }
 
 
-# SWF profile around each field: rings 100-1000 m, in-field share plotted at "within field" --------
+# SWF profile around each field: distance 100-1000 m from the field boundary, in-field share plotted at "within field" --------
 
 plot_swf_profiles <- function(swf, file) {
   sys_lab <- c(agroforestry = "Agroforestry", control = "Control")
@@ -329,16 +328,16 @@ plot_swf_profiles <- function(swf, file) {
     d$panel <- factor(d$panel, levels = lv)
     d
   }
-  rings <- swf |>
-    tidyr::pivot_longer(dplyr::starts_with("swf_d"), names_to = "ring", values_to = "prop") |>
-    dplyr::mutate(distance = as.numeric(sub("swf_d", "", ring))) |>
+  profiles <- swf |>
+    tidyr::pivot_longer(dplyr::starts_with("swf_d"), names_to = "dist_col", values_to = "prop") |>
+    dplyr::mutate(distance = as.numeric(sub("swf_d", "", dist_col))) |>
     add_panel()
   within <- add_panel(dplyr::mutate(swf, distance = 0, prop = prop_swf_within))
-  rings$group <- paste(rings$control_field, rings$swf_year)
+  profiles$group <- paste(profiles$control_field, profiles$swf_year)
   within$group <- paste(within$control_field, within$swf_year)
-  shades <- c(stats::setNames(col_af_shades, paste("agroforestry", c(2015, 2018, 2021))),
+  shades <- c(stats::setNames(col_acs_shades, paste("agroforestry", c(2015, 2018, 2021))),
               stats::setNames(col_ctrl_shades, paste("control", c(2015, 2018, 2021))))
-  p <- ggplot(rings, aes(distance, prop, colour = group)) +
+  p <- ggplot(profiles, aes(distance, prop, colour = group)) +
     geom_vline(xintercept = 50, linetype = "dotted", colour = "grey50") +
     geom_line(linewidth = 0.8) +
     geom_point(size = 1.5) +
@@ -391,7 +390,7 @@ plot_yield_by_field <- function(moddata, file, y = "yield_tha", ylab = "Yield (t
   save_plot(p, file, 14,8)
 }
 
-# AF vs control --------------------------------------------------------------
+# ACS vs control --------------------------------------------------------------
 
 # field profiles: raw data, mean, SD and 95% CI per distance (agroforestry)
 # and for the control field, one panel per field
@@ -424,12 +423,12 @@ plot_field_profiles <- function(moddata_all, file, y = "yield_tha", ylab = "Yiel
 
 # parametric effects of one model, fitted separately for agroforestry and control,
 # as % change in yield with 95% CI
-plot_effects_compare <- function(models_af, models_ctrl, file, model = "m02d_c.s.b.d.bc.bt.int_swf.int_shdi") {
+plot_effects_compare <- function(models_acs, models_ctrl, file, model = "m02d_c.s.b.d.bc.bt.int_swf.int_shdi") {
   pick <- function(models, system) {
     m <- models[model_index(models, model)]
     model_terms(m) |> dplyr::mutate(control_field = system)
   }
-  d <- dplyr::bind_rows(pick(models_af, "agroforestry"), pick(models_ctrl, "control")) |>
+  d <- dplyr::bind_rows(pick(models_acs, "agroforestry"), pick(models_ctrl, "control")) |>
     dplyr::filter(type == "parametric", term != "(Intercept)") |>
     dplyr::mutate(effect = 100 * (exp(estimate) - 1),
                   lwr = 100 * (exp(estimate - 1.96 * se) - 1),
@@ -566,7 +565,7 @@ plot_field_map <- function(fields, site, out_dir,
   height_cm <- min(width_cm * asp + 1.5, 24)
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
   file <- file.path(out_dir, paste0("map_", gsub("[^A-Za-z0-9_-]", "_", site), ".png"))
-  ggplot2::ggsave(file, p, width = width_cm, height = height_cm, units = "cm", dpi = dpi, bg = "white")
+  ggplot2::ggsave(file, with_paper_text(p), width = width_cm, height = height_cm, units = "cm", dpi = dpi, bg = "white")
   file
 }
 
@@ -649,7 +648,7 @@ plot_field_map_grid <- function(fields, file, ncol = 2, asp = 0.62,
           plot.caption = element_text(size = 7, colour = "grey30"),
           plot.margin = margin(t = 8, r = 10, b = 20, l = 10))
   dir.create(dirname(file), recursive = TRUE, showWarnings = FALSE)
-  ggplot2::ggsave(file, p, width = width_cm, height = height_cm, units = "cm", dpi = dpi, bg = "white")
+  ggplot2::ggsave(file, with_paper_text(p), width = width_cm, height = height_cm, units = "cm", dpi = dpi, bg = "white")
   file
 }
 
@@ -765,7 +764,7 @@ swf_map_panel <- function(fields, site, r, bb, title, scale = FALSE, north = FAL
 }
 
 plot_swf_map_grid <- function(fields, swf_raw_files, file, years = c("2015", "2018", "2021"),
-                              ncol = 6, asp = 0.75, width_cm = 24, height_cm = 16.5, dpi = 600) {
+                              ncol = 6, asp = 0.75, width_cm = 32, height_cm = 22, dpi = 600) {
   sites <- sort(unique(fields$field))
   rasters <- stats::setNames(lapply(years, function(yr) swf_raw_raster(swf_raw_files, yr)), years)
   both <- vapply(sites, function(s) all(names(map_colours) %in% fields$control_field[fields$field == s]), logical(1))
@@ -795,7 +794,7 @@ plot_swf_map_grid <- function(fields, swf_raw_files, file, years = c("2015", "20
           plot.margin = margin(3, 4, 3, 4),
           plot.caption = element_text(size = 7, colour = "grey30"))
   dir.create(dirname(file), recursive = TRUE, showWarnings = FALSE)
-  ggplot2::ggsave(file, p, width = width_cm, height = height_cm, units = "cm", dpi = dpi, bg = "white")
+  ggplot2::ggsave(file, with_paper_text(p, title = 14), width = width_cm, height = height_cm, units = "cm", dpi = dpi, bg = "white")
   file
 }
 
@@ -805,8 +804,8 @@ plot_swf_map_grid <- function(fields, swf_raw_files, file, years = c("2015", "20
 term_component <- function(t) {
   dplyr::case_when(
     t == "crop_unified" ~ "Crop",
-    t %in% c("treeage", "AFage", "PC1_c", "PC1_s", "sd_slope") ~ "Site",
-    grepl("^s\\(R,by=SWF", t) ~ "SWF rings",
+    t %in% c("treeage", "ACSage", "PC1_c", "PC1_s", "sd_slope") ~ "Environmental",
+    grepl("^s\\(R,by=SWF", t) ~ "SWF by distance from field boundary",
     grepl("^ti\\(swf_beyond,prop_swf_within", t) ~ "SWF beyond \u00d7 in-field",
     grepl("^ti\\(l_shdi,prop_swf_within", t) ~ "Shannon \u00d7 in-field",
     grepl("^ti\\(distance_to_tree_strip,treeage", t) ~ "Distance \u00d7 tree age",
@@ -819,9 +818,45 @@ term_component <- function(t) {
     .default = NA_character_   # random effect s(key34) and anything else
   )
 }
+# building block of a term label in summary(gam) (pTerms.table and s.table)
+label_component <- function(lab) {
+  dplyr::case_when(
+    lab == "crop_unified" ~ "Crop",
+    lab %in% c("treeage", "ACSage", "PC1_c", "PC1_s", "sd_slope") ~ "Environmental",
+    lab == "s(R):SWF" ~ "SWF by distance from field boundary",
+    grepl("^ti\\(swf_beyond,prop_swf_within", lab) ~ "SWF beyond \u00d7 in-field",
+    grepl("^ti\\(l_shdi,prop_swf_within", lab) ~ "Shannon \u00d7 in-field",
+    grepl("^ti\\(distance_to_tree_strip,treeage", lab) ~ "Distance \u00d7 tree age",
+    grepl("^s\\(distance_to_tree_strip\\):crop_unified", lab) ~ "Distance by crop",
+    grepl("distance_to_tree_strip", lab) ~ "Distance",
+    grepl("swf_beyond", lab) ~ "SWF beyond",
+    grepl("l_shdi", lab) ~ "Shannon diversity",
+    lab %in% c("l_contag", "l_ed") ~ "Contagion, edge density",
+    grepl("prop_swf_within", lab) ~ "In-field complexity",
+    .default = NA_character_
+  )
+}
+
+# smallest p-value of the terms of each building block (Wald tests of the REML fit)
+component_pvalues <- function(models) {
+  dplyr::bind_rows(lapply(models, function(m) {
+    s <- summary(m$fit)
+    pt <- s$pTerms.table
+    d <- dplyr::bind_rows(
+      if (!is.null(pt) && nrow(pt)) data.frame(term = rownames(pt), p = pt[, ncol(pt)]),
+      data.frame(term = rownames(s$s.table), p = s$s.table[, ncol(s$s.table)])
+    )
+    d$component <- label_component(d$term)
+    d |>
+      dplyr::filter(!is.na(component)) |>
+      dplyr::summarise(p = min(p), .by = component) |>
+      dplyr::mutate(model = m$name)
+  }))
+}
+
 term_form <- function(t) ifelse(grepl("^s\\(R,", t), "f", ifelse(grepl("^(s|ti|te)\\(", t), "s", "l"))
 
-component_order <- c("Crop", "Site", "SWF beyond", "SWF rings", "Shannon diversity", "Contagion, edge density",
+component_order <- c("Crop", "Environmental", "SWF beyond", "SWF by distance from field boundary", "Shannon diversity", "Contagion, edge density",
                      "Distance", "Distance by crop", "Distance \u00d7 tree age", "In-field complexity",
                      "SWF beyond \u00d7 in-field", "Shannon \u00d7 in-field")
 
@@ -839,6 +874,11 @@ plot_model_matrix <- function(models, file, title = NULL) {
     dplyr::filter(!is.na(component)) |>
     dplyr::summarise(form = paste(sort(unique(form)), collapse = "/"), .by = c(model, component)) |>
     dplyr::left_join(dplyr::select(cmp, model, AIC_ML), by = "model") |>
+    dplyr::left_join(component_pvalues(models), by = c("model", "component")) |>
+    dplyr::mutate(sig = !is.na(p) & p < 0.05,
+                  alpha = ifelse(sig, 1, 0.3),
+                  light = (AIC_ML - min(AIC_ML)) / max(diff(range(AIC_ML)), 1e-9) < 0.5,
+                  text_col = dplyr::case_when(!sig ~ "grey30", light ~ "grey10", .default = "white")) |>
     dplyr::left_join(key, by = "model")
 
   comps <- component_order[component_order %in% comp$component]
@@ -854,18 +894,20 @@ plot_model_matrix <- function(models, file, title = NULL) {
 
   p <- ggplot(mapping = aes(factor(component, levels = xlv), row)) +
     geom_tile(data = grid, fill = "grey95", colour = "white", linewidth = 0.8) +
-    geom_tile(data = comp, aes(fill = AIC_ML), colour = "white", linewidth = 0.8) +
-    geom_text(data = comp, aes(label = form), colour = "white", size = 3, fontface = "bold") +
-    geom_text(data = stats, aes(label = label), size = 3.2) +
-    geom_text(data = best, aes(label = label), size = 3.2, fontface = "bold") +
+    geom_tile(data = comp, aes(fill = AIC_ML, alpha = alpha), colour = "white", linewidth = 0.8) +
+    geom_text(data = comp, aes(label = form, colour = text_col), size = 14 / ggplot2::.pt, fontface = "bold") +
+    geom_text(data = stats, aes(label = label), size = 14 / ggplot2::.pt) +
+    geom_text(data = best, aes(label = label), size = 14 / ggplot2::.pt, fontface = "bold") +
     scale_x_discrete(drop = FALSE, position = "top") +
-    scale_fill_viridis_c(option = "mako", end = 0.8, name = "AIC (ML)") +
-    labs(x = NULL, y = NULL, title = title,
-         caption = "Filled cell = component in the model, coloured by AIC (ML), lower = better; s = smooth, l = linear, f = functional.\nDeviance explained from the REML fit, including the random intercept field \u00d7 year \u00d7 crop. Best model in bold.") +
+    scale_fill_viridis_c(option = "mako", end = 0.8, direction = -1, name = "AIC (ML)") +
+    scale_alpha_identity() +
+    scale_colour_identity() +
+    labs(x = NULL, y = NULL,
+         caption = "Filled cell = component in the model, coloured by AIC (ML), lighter = lower AIC (better); s = smooth, l = linear, f = functional.\nFaded cell = no term of the component significant (p \u2265 0.05, REML fit). Deviance explained from the REML fit,\nincluding the random intercept field \u00d7 year \u00d7 crop. Best model in bold.") +
     theme_minimal(base_size = 11) +
     theme(panel.grid = element_blank(),
           axis.text.x.top = element_text(angle = 40, hjust = 0, vjust = 0),
           plot.caption = element_text(size = 8, colour = "grey30", hjust = 0),
           legend.position = "right")
-  save_plot(p, file, 12, 0.45 * length(models) + 2.5)
+  save_plot(p, file, 15, 0.5 * length(models) + 3.5)
 }

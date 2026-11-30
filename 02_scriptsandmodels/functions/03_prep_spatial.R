@@ -150,7 +150,7 @@ swf_share <- function(raster, geom) {
   if (length(vals)) sum(vals) / length(vals) else NA_real_
 }
 
-# share of woody pixels in rings of 100 m width outside the field boundary,
+# share of woody pixels in 100 m wide distance bands from the field boundary (outside the field),
 # and inside the field (disk with half the field diagonal as radius),
 # for agroforestry and control fields; each map is cut to a 3 km buffer first
 swf_profiles <- function(fieldpolygons_file, swf_raw_files, distances = seq(100, 1000, by = 100),
@@ -167,7 +167,7 @@ swf_profiles <- function(fieldpolygons_file, swf_raw_files, distances = seq(100,
       buf <- terra::vect(sf::st_buffer(g, buffer))
       r <- swf_binary(terra::mask(terra::crop(r_all, buf), buf), yr)
       bmin <- pts$boundary_min[i]
-      rings <- vapply(seq_along(distances), function(k) {
+      dist_shares <- vapply(seq_along(distances), function(k) {
         inner <- if (k == 1) bmin else bmin + distances[k - 1]
         swf_share(r, sf::st_difference(sf::st_buffer(g, bmin + distances[k]), sf::st_buffer(g, inner)))
       }, numeric(1))
@@ -176,7 +176,7 @@ swf_profiles <- function(fieldpolygons_file, swf_raw_files, distances = seq(100,
         control_field = pts$control_field[i],
         swf_year = as.numeric(yr),
         prop_swf_within = swf_share(r, sf::st_buffer(g, bmin)),
-        t(stats::setNames(rings, paste0("swf_d", distances)))
+        t(stats::setNames(dist_shares, paste0("swf_d", distances)))
       )
     }
   }

@@ -63,7 +63,7 @@ check_moddata <- function(df, name = "moddata", control = FALSE) {
   df |>
     check_unique(c("plot", "field", "year", "crop_unified", "distance_to_tree_strip"), name) |>
     check_no_na(key_cols, name) |>
-    check_no_na(c("treeage", "AFage", "crop_season", "PC1_c", "PC1_s", "l_shdi", "l_contag", "l_ed",
+    check_no_na(c("treeage", "ACSage", "crop_season", "PC1_c", "PC1_s", "l_shdi", "l_contag", "l_ed",
                   "sd_slope", "prop_swf_within", swf_cols), name, warn = TRUE) |>
     check_range("yield_tha", 0, 40, name) |>
     check_range("prop_swf_within", 0, 1, name)

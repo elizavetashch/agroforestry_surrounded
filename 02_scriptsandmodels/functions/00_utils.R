@@ -2,7 +2,7 @@ path_in <- function(...) here::here("01_inputdata", ...)
 
 # colours (NPG palette, ggsci): agroforestry vs control and their shades
 col_system <- c(agroforestry = "#6a1b9a", control = "#f6c24b")
-col_af_shades   <- c("#b83f7b", "#6a1b9a", "#3d0e39")
+col_acs_shades   <- c("#b83f7b", "#6a1b9a", "#3d0e39")
 col_ctrl_shades <- c("#f7e6a0", "#f6c24b", "#FF9F1C")
 col_strip <- "white"
 map_colours  <- c(agroforestry = "#6a1b9a",   # purple
@@ -73,9 +73,27 @@ save_table <- function(x, file) {
   file
 }
 
+# text sizes for all figures: labels at least 14 pt, titles 18 pt
+paper_text <- function(title = 18) {
+  ggplot2::theme(
+    axis.text     = ggplot2::element_text(size = 14),
+    axis.title    = ggplot2::element_text(size = 18),
+    legend.text   = ggplot2::element_text(size = 14),
+    legend.title  = ggplot2::element_text(size = 16),
+    strip.text    = ggplot2::element_text(size = 16),
+    plot.title    = ggplot2::element_text(size = title, face = "bold"),
+    plot.subtitle = ggplot2::element_text(size = 14),
+    plot.caption  = ggplot2::element_text(size = 14),
+    plot.tag      = ggplot2::element_text(size = 18, face = "bold")
+  )
+}
+with_paper_text <- function(p, title = 18) {
+  if (inherits(p, "patchwork")) p & paper_text(title) else p + paper_text(title)
+}
+
 save_plot <- function(p, file, width = 8, height = 5) {
   dir.create(dirname(file), recursive = TRUE, showWarnings = FALSE)
-  ggplot2::ggsave(file, p, width = width, height = height, dpi = 300)
+  ggplot2::ggsave(file, with_paper_text(p), width = width, height = height, dpi = 300)
   file
 }
 

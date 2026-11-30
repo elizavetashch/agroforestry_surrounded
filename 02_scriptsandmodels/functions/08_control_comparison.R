@@ -65,7 +65,7 @@ plot_yield_timeseries <- function(d, file) {
                   width = 0.2, position = pd, na.rm = TRUE) +
     geom_point(size = 2, position = pd) +
     geom_text(data = crops, aes(x = year, y = -Inf, label = crop),
-              inherit.aes = FALSE, angle = 90, hjust = -0.1, size = 3) +
+              inherit.aes = FALSE, angle = 90, hjust = -0.1, size = 14 / ggplot2::.pt) +
     facet_wrap(~ field, scales = "free") +
     scale_colour_manual(values = control_field_colours) +
     scale_x_continuous(breaks = function(x) seq(ceiling(x[1]), floor(x[2]), by = 1)) +

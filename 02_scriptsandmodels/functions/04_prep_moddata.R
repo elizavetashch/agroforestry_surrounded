@@ -1,4 +1,4 @@
-af_planting_year <- c(
+acs_planting_year <- c(
   Dornburg = 2007, Forst = 2010, Gladbacherhof = 2020, IhingerHof = 2008,
   Mariensee = 2008, Reiffenhausen = 2011, Vechta = 2019, Wendhausen = 2008
 )
@@ -9,8 +9,8 @@ finalise_dataset <- function(df, soil) {
   for (dash in c("\u2013", "\u2212")) fert_raw <- gsub(dash, "-", fert_raw, fixed = TRUE)
   d$fert_N <- suppressWarnings(as.numeric(sub("^([0-9.]+).*", "\\1", fert_raw)))
   d$fert_N[fert_raw == "no fertilization"] <- 0
-  d$year_AFplanting <- unname(af_planting_year[d$field])
-  d$AFage <- d$year - d$year_AFplanting
+  d$year_ACSplanting <- unname(acs_planting_year[d$field])
+  d$ACSage <- d$year - d$year_ACSplanting
   d <- unique(d)
   d$ID_nodist <- gsub("_\\d+(?:\\.\\d+)?m_", "_", d$id, perl = TRUE)
   d
@@ -30,7 +30,7 @@ first_pc <- function(units, vars) {
 
 make_moddata <- function(df, swf, clim_vars, soil_vars, pca = TRUE) {
   keys140 <- c("field", "year", "crop_unified", "distance_to_tree_strip")
-  const_vars <- c("AFage", "treeage", "l_shdi", "l_ed", "l_np", "l_contag", "mean_slope", "sd_slope",
+  const_vars <- c("ACSage", "treeage", "l_shdi", "l_ed", "l_np", "l_contag", "mean_slope", "sd_slope",
                   "prop_swf_within", "sowing_month", "harvest_month")
   swf_cols <- grep("^swf_d", names(swf), value = TRUE)
   

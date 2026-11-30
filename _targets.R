@@ -18,7 +18,7 @@ zuur <- list(
   naive  = "yield_tha ~ distance_to_tree_strip + crop_unified",
   random = c("field", "year"),
   groups       = c("field", "year", "crop_unified", "crop_season", "distance_to_tree_strip"),
-  covariates   = c("distance_to_tree_strip", "treeage", "AFage", "l_shdi", "l_contag", "l_ed",
+  covariates   = c("distance_to_tree_strip", "treeage", "ACSage", "l_shdi", "l_contag", "l_ed",
                    "mean_slope", "sd_slope", "prop_swf_within", "swf_beyond", "PC1_c", "PC1_s"),
   condition    = "crop_season",
   interactions = c("crop_unified", "crop_season"),
@@ -28,7 +28,7 @@ zuur <- list(
 infield_var <- "prop_swf_within"
 
 # collinearity check (Zuur step 5) on the raw variables, before the PCA is built
-collin_vars <- c("treeage", "AFage", "l_shdi", "l_contag", "l_ed", "mean_slope", "sd_slope",
+collin_vars <- c("treeage", "ACSage", "l_shdi", "l_contag", "l_ed", "mean_slope", "sd_slope",
                  "prop_swf_within", "swf_beyond", clim_vars, soil_vars)
 
 family_formula <- "yield_tha ~ crop_unified + s(distance_to_tree_strip, k = 5, by = crop_unified) + s(field, bs = \"re\") + s(year, bs = \"re\")"
@@ -37,9 +37,9 @@ family_formula <- "yield_tha ~ crop_unified + s(distance_to_tree_strip, k = 5, b
 zuur_ctrl <- modifyList(zuur, list(
   naive      = "yield_tha ~ crop_unified",
   groups     = setdiff(zuur$groups, "distance_to_tree_strip"),
-  covariates = setdiff(zuur$covariates, c("distance_to_tree_strip", "treeage", "AFage"))
+  covariates = setdiff(zuur$covariates, c("distance_to_tree_strip", "treeage", "ACSage"))
 ))
-collin_vars_ctrl <- setdiff(collin_vars, c("treeage", "AFage"))
+collin_vars_ctrl <- setdiff(collin_vars, c("treeage", "ACSage"))
 family_formula_ctrl <- "yield_tha ~ crop_unified + s(field, bs = \"re\") + s(year, bs = \"re\")"
 
 

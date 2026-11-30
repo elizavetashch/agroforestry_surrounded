@@ -2,8 +2,8 @@ random_terms <- "s(key34, bs = \"re\")"
 
 model_terms_library <- c(
   crop      = "crop_unified",
-  site      = "treeage + AFage + PC1_c + PC1_s + sd_slope",
-  site_ctrl = "PC1_c + PC1_s + sd_slope",
+  env       = "treeage + ACSage + PC1_c + PC1_s + sd_slope",
+  env_ctrl  = "PC1_c + PC1_s + sd_slope",
   beyond_param = "s(swf_beyond, k = 3) + l_shdi + l_contag + l_ed",
   beyondp_param = "swf_beyond + l_shdi + l_contag + l_ed",
   beyond    = "s(swf_beyond, k = 3) + s(l_shdi, k = 3) + l_contag + l_ed",
@@ -18,41 +18,41 @@ model_terms_library <- c(
 )
 
 # control = TRUE: same models for the control fields, without the terms that need trees
-# (distance, distance x tree age, tree age, AF age); models that become identical are dropped
+# (distance, distance x tree age, tree age, ACS age); models that become identical are dropped
 model_formulas <- function(response = "yield_tha", crop_main = TRUE, control = FALSE) {
   f <- function(keys) {
     if (!crop_main) keys <- setdiff(keys, "crop")
     if (control) {
       keys <- setdiff(keys, c("dist", "dist_crop", "dist_age"))
-      keys[keys == "site"] <- "site_ctrl"
+      keys[keys == "env"] <- "env_ctrl"
     }
     paste(response, "~", paste(c(model_terms_library[keys], random_terms), collapse = " + "))
   }
-  baseline <- c("crop", "site")
-  h1 <- c("crop", "site", "beyond")
-  h1p <- c("crop", "site", "beyond_param")
+  baseline <- c("crop", "env")
+  h1 <- c("crop", "env", "beyond")
+  h1p <- c("crop", "env", "beyond_param")
   h2 <- c(h1, "dist_crop", "dist_age", "infield")
   h2p <- c(h1p, "dist_crop", "dist_age", "infield")
   
   specs <- list(
-    m00_baseline  = list(h = "Baseline: regional model, including crop and site characteristics", keys = baseline),
-    m01_crop.site.beyond  = list(h = "H1 baseline: regional model with SWF mean in the surrounding landscape (SWF & Shannon's smooth terms)", keys = h1),
-    m01p_crop.site.beyond  = list(h = "H1 baseline: regional model with SWF mean in the surrounding landscape (Shannon's linear) ", keys = h1p),
-    m01pp_crop.site.beyond  = list(h = "H1 baseline: regional model with SWF mean in the surrounding landscape (SWF & Shannon's linear terms)", keys = c("crop", "site", "beyondp_param")),
+    m00_baseline  = list(h = "Baseline: regional model, including crop and environmental characteristics", keys = baseline),
+    m01_crop.env.beyond  = list(h = "H1 baseline: regional model with SWF mean in the surrounding landscape (SWF & Shannon's smooth terms)", keys = h1),
+    m01p_crop.env.beyond  = list(h = "H1 baseline: regional model with SWF mean in the surrounding landscape (Shannon's linear) ", keys = h1p),
+    m01pp_crop.env.beyond  = list(h = "H1 baseline: regional model with SWF mean in the surrounding landscape (SWF & Shannon's linear terms)", keys = c("crop", "env", "beyondp_param")),
     m01_c.s.b.dist  = list(h = "H1: + distance to tree strip (SWF & Shannon's smooth terms)", keys = c(h1, "dist")),
     m01p_c.s.b.dist  = list(h = "H1: + distance to tree strip (Shannon's linear)", keys = c(h1p, "dist")),
     m01b_c.s.b.dist.bycrop = list(h = "H1: + distance to tree strip by crop (SWF & Shannon's smooth terms)", keys = c(h1, "dist_crop")),
     m01bp_c.s.b.dist.bycrop = list(h = "H1: + distance to tree strip by crop (Shannon's linear)", keys = c(h1p, "dist_crop")),
     m01c_c.s.b.dist.bycrop.bytage = list(h = "H1: + distance by crop + distance x tree age (SWF & Shannon's smooth terms)", keys = c(h1, "dist_crop", "dist_age")),
     m01cp_c.s.b.dist.bycrop.bytage = list(h = "H1: + distance by crop + distance x tree age (Shannon's linear)", keys = c(h1p, "dist_crop", "dist_age")),
-    m01cpp_c.s.b.dist.bycrop.bytage = list(h = "H1: + distance by crop + distance x tree age (SWF & Shannon's linear terms)", keys = c("crop", "site", "beyond_param", "dist_crop", "dist_age")),
-    m01d_c.s.bfn.bycrop.bytage = list(h = "SWF: m01c with the ring-resolved (functional) SWF effect instead of mean SWF (Shannon's linear)",
-                keys = c("crop", "site", "beyond_fn", "dist_crop", "dist_age")),
-    m01dp_c.s.bfn.bycrop.bytage = list(h = "SWF: m01c with the ring-resolved (functional) SWF effect instead of mean SWF",
-                keys = c("crop", "site", "beyond_param", "dist_crop", "dist_age")),
+    m01cpp_c.s.b.dist.bycrop.bytage = list(h = "H1: + distance by crop + distance x tree age (SWF & Shannon's linear terms)", keys = c("crop", "env", "beyond_param", "dist_crop", "dist_age")),
+    m01d_c.s.bfn.bycrop.bytage = list(h = "SWF: m01c with the functional SWF effect by distance from the field boundary instead of mean SWF (Shannon's linear)",
+                keys = c("crop", "env", "beyond_fn", "dist_crop", "dist_age")),
+    m01dp_c.s.bfn.bycrop.bytage = list(h = "SWF: m01c with the functional SWF effect by distance from the field boundary instead of mean SWF",
+                keys = c("crop", "env", "beyond_param", "dist_crop", "dist_age")),
     m02_c.s.b.dist.bycrop.bytage.swfwithin  = list(h = "H2 baseline: m01c + in-field complexity, no interaction (SWF & Shannon's smooth terms)", keys = h2),
     m02p_c.s.b.dist.bycrop.bytage.swfwithin  = list(h = "H2 baseline: m01c + in-field complexity, no interaction (Shannon's linear)", keys = h2p),
-    m02pp_c.s.bp.dist.bycrop.bytage.swfwithin  = list(h = "H2 baseline: m01c + in-field complexity, no interaction (SWF & Shannon's linear terms)", keys = c("crop", "site", "beyondp_param", "dist_crop", "dist_age", "infield")),
+    m02pp_c.s.bp.dist.bycrop.bytage.swfwithin  = list(h = "H2 baseline: m01c + in-field complexity, no interaction (SWF & Shannon's linear terms)", keys = c("crop", "env", "beyondp_param", "dist_crop", "dist_age", "infield")),
     m02b_c.s.b.d.bc.bt.int_swf = list(h = "H2: SWF beyond x in-field complexity (SWF & Shannon's smooth terms)", keys = c(h2, "int_swf")),
     m02bp_c.s.b.d.bc.bt.int_swf = list(h = "H2: SWF beyond x in-field complexity (Shannon's linear)", keys = c(h2p, "int_swf")),
     m02c_c.s.b.d.bc.bt.int_shdi = list(h = "H2: Shannon diversity x in-field complexity (SWF & Shannon's smooth terms)", keys = c(h2, "int_shdi")),
