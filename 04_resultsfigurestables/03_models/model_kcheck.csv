@@ -1,11 +1,11 @@
 model,term,k',edf,k-index,p-value
 m00_baseline,s(key34),34,17.627463215095805,NA,NA
-m01_crop.site.beyond,s(swf_beyond),2,1.9244394531229507,0.9046542051615574,0
-m01_crop.site.beyond,s(l_shdi),2,1.886022652195524,0.9017526996910671,0.0025
-m01_crop.site.beyond,s(key34),34,11.295753385595173,NA,NA
-m01p_crop.site.beyond,s(swf_beyond),2,1.7519759057258146,0.9061009113380808,0.0075
-m01p_crop.site.beyond,s(key34),34,13.182618579269695,NA,NA
-m01pp_crop.site.beyond,s(key34),34,14.152303680635162,NA,NA
+m01_crop.env.beyond,s(swf_beyond),2,1.9244394531229507,0.9046542051615574,0
+m01_crop.env.beyond,s(l_shdi),2,1.886022652195524,0.9017526996910671,0.0025
+m01_crop.env.beyond,s(key34),34,11.295753385595173,NA,NA
+m01p_crop.env.beyond,s(swf_beyond),2,1.7519759057258146,0.9061009113380808,0.0075
+m01p_crop.env.beyond,s(key34),34,13.182618579269695,NA,NA
+m01pp_crop.env.beyond,s(key34),34,14.152303680635162,NA,NA
 m01_c.s.b.dist,s(swf_beyond),2,1.9279607823993539,0.8558553866516914,0
 m01_c.s.b.dist,s(l_shdi),2,1.8983020037884946,0.8573550451962269,0
 m01_c.s.b.dist,s(distance_to_tree_strip),4,3.9032687152643364,0.6424624926769711,0

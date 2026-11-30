@@ -1,6 +1,6 @@
-variable,treeage,AFage,l_shdi,l_contag,l_ed,mean_slope,sd_slope,prop_swf_within,swf_beyond,temp_C_mean,precip_mm_sum,sun_MJ_m2_mean,clay,sand,silt
+variable,treeage,ACSage,l_shdi,l_contag,l_ed,mean_slope,sd_slope,prop_swf_within,swf_beyond,temp_C_mean,precip_mm_sum,sun_MJ_m2_mean,clay,sand,silt
 treeage,1,0.25,-0.43,0.47,-0.64,-0.24,0.07,0.15,-0.13,0.25,-0.4,0.22,-0.15,0.05,0.04
-AFage,0.25,1,0.19,0.43,-0.19,-0.44,-0.41,-0.55,-0.27,0.01,-0.17,0.38,0.47,-0.31,0.15
+ACSage,0.25,1,0.19,0.43,-0.19,-0.44,-0.41,-0.55,-0.27,0.01,-0.17,0.38,0.47,-0.31,0.15
 l_shdi,-0.43,0.19,1,-0.39,0.47,0.37,0.2,-0.63,0.01,-0.29,0.24,-0.16,0.4,-0.35,0.26
 l_contag,0.47,0.43,-0.39,1,-0.36,-0.39,-0.15,-0.17,-0.56,-0.12,-0.13,0.07,0.32,-0.18,0.05
 l_ed,-0.64,-0.19,0.47,-0.36,1,0.49,0.18,-0.12,0.11,-0.61,0.63,-0.42,0.44,-0.42,0.33
