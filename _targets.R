@@ -212,6 +212,7 @@ list(
                                                            file.path(model_dir_rel, "h2_model_shdi.png")), format = "file"),
   tar_target(zuur5_heatmap, plot_cor_heatmap(moddata_base, collin_vars, file.path(zuur_dir, "step5_correlation_heatmap.png")), format = "file"),
   tar_target(zuur5_heatmap_ctrl, plot_cor_heatmap(moddata_base_ctrl, collin_vars_ctrl, file.path(zuur_ctrl_dir, "step5_correlation_heatmap.png")), format = "file"),
+  tar_target(yield_climate_ts, plot_yield_climate_timeseries(moddata_all, file.path(zuur_dir, "yield_climate_timeseries.png")), format = "file"),
   
   
   # (6) control comparison 
@@ -268,6 +269,13 @@ list(
   tar_target(fig_m01d_grid_rel, plot_model_grid(models_rel, models_ctrl_rel, gamdata, gamdata_ctrl,
                                                 file.path(control_dir, "effects_m01d_af_control_relative_yield.png")),
              format = "file"),
+  tar_target(yield_system_tab, yield_system_table(moddata_all, file.path(control_dir, "yield_af_vs_control.csv")), format = "file"),
+  tar_target(fig_yield_system, plot_yield_system(moddata_all, file.path(control_dir, "yield_af_vs_control.png")), format = "file"),
+  # only sites with both field types (without Gladbacherhof and IhingerHof)
+  tar_target(yield_system_tab_paired, yield_system_table(moddata_all, file.path(control_dir, "yield_af_vs_control_paired.csv"),
+                                                         paired_only = TRUE), format = "file"),
+  tar_target(fig_yield_system_paired, plot_yield_system(moddata_all, file.path(control_dir, "yield_af_vs_control_paired.png"),
+                                                        paired_only = TRUE), format = "file"),
   
   
   # (9) maps of the agroforestry and control fields, one per site ------------------

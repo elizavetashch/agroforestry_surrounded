@@ -117,3 +117,60 @@ plot_control_yield <- function(rel, file) {
   print(p)
   save_plot(p, file, 10, 7)
 }
+
+# agroforestry vs control as two groups ----------------------------------------
+
+# yield per plot with a system label; paired_only = TRUE keeps only sites that have both field types
+system_yield_data <- function(moddata_all, y = "yield_tha", paired_only = FALSE) {
+  d <- moddata_all |>
+    dplyr::mutate(value = .data[[y]],
+                  system = factor(control_field, levels = c("agroforestry", "control"),
+                                  labels = c("Agroforestry", "Control"))) |>
+    dplyr::filter(!is.na(value))
+  if (paired_only) {
+    both <- d |> dplyr::distinct(field, system) |> dplyr::count(field) |> dplyr::filter(n == 2)
+    d <- dplyr::filter(d, field %in% both$field)
+  }
+  d
+}
+
+# one-way ANOVA (F-test) of yield between the two groups
+system_anova <- function(d) {
+  a <- summary(stats::aov(value ~ system, data = d))[[1]]
+  data.frame(F = a[1, "F value"], df1 = a[1, "Df"], df2 = a[2, "Df"], p = a[1, "Pr(>F)"])
+}
+
+# table: n, mean, SD, min, max per group, plus the F-test
+yield_system_table <- function(moddata_all, file, y = "yield_tha", paired_only = FALSE) {
+  d <- system_yield_data(moddata_all, y, paired_only)
+  tab <- d |>
+    dplyr::summarise(n = dplyr::n(), mean = mean(value), sd = stats::sd(value),
+                     min = min(value), max = max(value), .by = system) |>
+    dplyr::mutate(dplyr::across(c(mean, sd, min, max), \(x) round(x, 2)))
+  test <- system_anova(d) |> dplyr::mutate(F = round(F, 2), p = signif(p, 3))
+  c(save_table(tab, file),
+    save_table(test, sub("\\.csv$", "_anova.csv", file)))
+}
+
+# figure: boxplot with raw data and mean +- SD per group, F-test in the subtitle
+plot_yield_system <- function(moddata_all, file, y = "yield_tha", ylab = "Yield (t/ha)",
+                              paired_only = FALSE) {
+  d <- system_yield_data(moddata_all, y, paired_only)
+  s <- dplyr::summarise(d, mean = mean(value), sd = stats::sd(value), n = dplyr::n(), .by = system)
+  a <- system_anova(d)
+  p_lab <- if (a$p < 0.001) "p < 0.001" else paste0("p = ", signif(a$p, 2))
+  cols <- stats::setNames(unname(col_system), c("Agroforestry", "Control"))
+  p <- ggplot(d, aes(system, value)) +
+    geom_jitter(aes(colour = system), width = 0.15, height = 0, alpha = 0.3, size = 1.2) +
+    geom_boxplot(fill = NA, width = 0.45, outlier.shape = NA, colour = "grey30") +
+    geom_pointrange(data = s, aes(y = mean, ymin = mean - sd, ymax = mean + sd),
+                    colour = "black", shape = 18, size = 0.9, position = position_nudge(x = 0.32)) +
+    geom_text(data = s, aes(y = -Inf, label = paste0("n = ", n)), vjust = -0.6, size = 14 / ggplot2::.pt) +
+    scale_colour_manual(values = cols, guide = "none") +
+    labs(x = NULL, y = ylab,
+         subtitle = sprintf("One-way ANOVA: F(%d, %d) = %.2f, %s", a$df1, a$df2, a$F, p_lab),
+         caption = "Box: median and quartiles; diamond: mean \u00b1 SD; points: plots") +
+    theme_bw() +
+    theme(panel.grid.major.x = element_blank())
+  save_plot(p, file, 6.5, 6.5)
+}

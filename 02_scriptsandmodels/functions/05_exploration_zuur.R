@@ -460,3 +460,56 @@ plot_cor_heatmap <- function(df, vars, file, threshold = 0.7) {
           plot.caption = element_text(size = 9, colour = "grey30"))
   save_plot(p, file, 13, 12)
 }
+
+
+# yield time series per site (dots = crops, lines = mean per year and system),
+# growing-season climate as bars in the background (% of the maximum of each variable)
+plot_yield_climate_timeseries <- function(moddata_all, file, y = "yield_tha", ylab = "Yield (t/ha)",
+                                          clim = c(precip_mm_sum  = "Precipitation",
+                                                   temp_C_mean    = "Temperature",
+                                                   sun_MJ_m2_mean = "Solar radiation")) {
+  clim_labels <- clim
+  d <- moddata_all |>
+    dplyr::mutate(year = as.numeric(as.character(year)), value = .data[[y]],
+                  system = factor(control_field, levels = c("agroforestry", "control"),
+                                  labels = c("Agroforestry", "Control")))
+  pts <- dplyr::summarise(d, value = mean(value, na.rm = TRUE), .by = c(field, system, year, crop_unified))
+  lns <- dplyr::summarise(pts, value = mean(value), .by = c(field, system, year))
+  ymax <- max(pts$value, na.rm = TRUE)
+  
+  # climate per site and year: agroforestry field, mean over the crops of that year
+  cl <- d |>
+    dplyr::filter(system == "Agroforestry") |>
+    dplyr::select(field, year, crop_unified, dplyr::all_of(names(clim))) |>
+    dplyr::distinct() |>
+    dplyr::summarise(dplyr::across(dplyr::all_of(names(clim)), \(x) mean(x, na.rm = TRUE)), .by = c(field, year)) |>
+    tidyr::pivot_longer(dplyr::all_of(names(clim)), names_to = "var", values_to = "val") |>
+    dplyr::mutate(rel = val / max(val, na.rm = TRUE), .by = var) |>
+    dplyr::mutate(var = factor(clim_labels[var], levels = clim_labels),
+                  x = year + c(-0.27, 0, 0.27)[as.integer(var)],
+                  h = rel * ymax)
+  sys_col <- stats::setNames(unname(col_system), c("Agroforestry", "Control"))
+  p <- ggplot() +
+    geom_col(data = cl, aes(x, h, fill = var), width = 0.25, alpha = 0.35) +
+    geom_line(data = dplyr::filter(lns, system == "Agroforestry"), aes(year, value, linetype = system),
+              colour = sys_col[["Agroforestry"]], alpha = 0.5, linewidth = 0.9) +
+    geom_line(data = dplyr::filter(lns, system == "Control"), aes(year, value, linetype = system),
+              colour = sys_col[["Control"]], alpha = 0.5, linewidth = 0.9) +
+    geom_point(data = pts, aes(year, value, colour = crop_unified), size = 2.8) +
+    facet_wrap(~ field, ncol = 2, scales = "free_x") +
+    scale_fill_manual(values = c(Precipitation = "#3182BD", Temperature = "#E6550D", "Solar radiation" = "#F2C14E"),
+                      name = "Growing-season climate") +
+    scale_linetype_manual(values = c(Agroforestry = "solid", Control = "dashed"), name = NULL,
+                          guide = guide_legend(override.aes = list(colour = unname(sys_col), alpha = 1))) +
+    ggsci::scale_colour_npg(name = "Crop") +
+    scale_x_continuous(breaks = function(l) seq(ceiling(l[1]), floor(l[2]), 1)) +
+    scale_y_continuous(name = ylab, expand = expansion(mult = c(0, 0.05)),
+                       sec.axis = sec_axis(~ . / ymax * 100, name = "Climate (% of maximum)")) +
+    labs(x = "Year",
+         caption = "Bars: growing-season precipitation sum, mean temperature and mean solar radiation, each in % of its maximum across sites and years") +
+    theme_bw() +
+    theme(panel.grid.minor = element_blank(),
+          strip.background = element_rect(fill = "white", colour = "grey30"),
+          legend.position = "right")
+  save_plot(p, file, 15, 14)
+}
