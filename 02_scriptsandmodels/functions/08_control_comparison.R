@@ -174,3 +174,19 @@ plot_yield_system <- function(moddata_all, file, y = "yield_tha", ylab = "Yield 
     theme(panel.grid.major.x = element_blank())
   save_plot(p, file, 6.5, 6.5)
 }
+# justt jitter 
+plot_yield_system_jitter <- function(moddata_all, file, y = "yield_tha", ylab = "Yield (t/ha)",
+                              paired_only = FALSE) {
+  d <- system_yield_data(moddata_all, y, paired_only)
+  s <- dplyr::summarise(d, mean = mean(value), sd = stats::sd(value), n = dplyr::n(), .by = system)
+  a <- system_anova(d)
+  p_lab <- if (a$p < 0.001) "p < 0.001" else paste0("p = ", signif(a$p, 2))
+  cols <- stats::setNames(unname(col_system), c("Agroforestry", "Control"))
+  p <- ggplot(d, aes(system, value)) +
+    geom_jitter(aes(colour = system), width = 0.15, height = 0, alpha = 0.3, size = 1.5) +
+    geom_boxplot(fill = "white", width = 0.3, outlier.shape = NA,
+                 colour = "black", linewidth = 0.94)+
+    scale_colour_manual(values = cols, guide = "none") +
+        theme_void()
+  save_plot(p, file, 6.5, 6.5)
+}

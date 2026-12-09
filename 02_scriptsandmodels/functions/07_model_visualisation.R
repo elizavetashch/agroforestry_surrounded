@@ -911,3 +911,139 @@ plot_model_matrix <- function(models, file, title = NULL) {
           legend.position = "right")
   save_plot(p, file, 15, 0.5 * length(models) + 3.5)
 }
+
+# distance x tree age interaction ti(distance_to_tree_strip, treeage) on its own, as % yield change
+plot_dist_age_interaction <- function(models, data, file, model = "m01c", too_far = 0.1,
+                                      ages = stats::quantile(unique(data$treeage), c(0.1, 0.5, 0.9), names = FALSE)) {
+  m <- models[[model_index(models, model)]]$fit
+  sm <- m$smooth[[which(vapply(m$smooth, `[[`, "", "label") == "ti(distance_to_tree_strip,treeage)")]]
+  cols <- sm$first.para:sm$last.para
+  term_eff <- function(dist, age) {
+    nd <- typical_rows(data, length(dist))
+    nd$distance_to_tree_strip <- dist
+    nd$treeage <- age
+    X <- stats::predict(m, nd, type = "lpmatrix")[, cols, drop = FALSE]
+    f <- drop(X %*% stats::coef(m)[cols])
+    se <- sqrt(rowSums((X %*% m$Vp[cols, cols]) * X))
+    data.frame(distance = dist, treeage = age, eff = 100 * (exp(f) - 1),
+               lwr = 100 * (exp(f - 1.96 * se) - 1), upr = 100 * (exp(f + 1.96 * se) - 1))
+  }
+  dr <- range(data$distance_to_tree_strip)
+  g <- expand.grid(dist = seq(dr[1], dr[2], length.out = 100),
+                   age = seq(min(data$treeage), max(data$treeage), length.out = 100))
+  surf <- term_eff(g$dist, g$age)
+  obs <- dplyr::distinct(data, distance_to_tree_strip, treeage)
+  surf$eff[mgcv::exclude.too.far(surf$distance, surf$treeage, obs$distance_to_tree_strip, obs$treeage,
+                                 dist = too_far)] <- NA
+  
+  p_surf <- ggplot(surf, aes(distance, treeage)) +
+    geom_raster(aes(fill = eff), interpolate = TRUE) +
+    geom_contour(aes(z = eff), colour = "grey30", linewidth = 0.3, bins = 8, na.rm = TRUE) +
+    geom_point(data = obs, aes(distance_to_tree_strip, treeage), inherit.aes = FALSE,
+               size = 1.2, colour = "grey20") +
+    scale_fill_gradient2(low = "#E64B35", mid = "white", high = "#3C5488", midpoint = 0,
+                         na.value = NA, name = "Yield change (%)") +
+    scale_x_continuous(expand = c(0, 0)) + scale_y_continuous(expand = c(0, 0)) +
+    labs(x = "Distance to tree strip (m)", y = "Tree age (years)") +
+    theme_bw() + theme(panel.grid = element_blank())
+  
+  ln <- dplyr::bind_rows(lapply(ages, function(a)
+    term_eff(seq(dr[1], dr[2], length.out = 100), rep(a, 100)))) |>
+    dplyr::mutate(age = factor(paste(round(treeage), "years"), levels = paste(round(ages), "years")))
+  age_cols <- stats::setNames(col_acs_shades, levels(ln$age))
+  p_line <- ggplot(ln, aes(distance, eff, colour = age, fill = age)) +
+    geom_hline(yintercept = 0, linetype = "dashed", colour = "grey40") +
+    geom_ribbon(aes(ymin = lwr, ymax = upr), alpha = 0.15, colour = NA) +
+    geom_line(linewidth = 1) +
+    scale_colour_manual(values = age_cols, name = "Tree age") +
+    scale_fill_manual(values = age_cols, name = "Tree age") +
+    labs(x = "Distance to tree strip (m)", y = "Yield change (%)") +
+    theme_bw()
+  
+  p <- patchwork::wrap_plots(p_surf, p_line, ncol = 2) +
+    patchwork::plot_annotation(
+      tag_levels = list(c("a)", "b)")),
+      caption = paste0("Partial effect of ti(distance, tree age) in ", model,
+                       "; main effects of distance (by crop) not included. Points: observed combinations."))
+  save_plot(p, file, 7, 6)
+}
+
+# distance x tree age interaction ti(distance_to_tree_strip, treeage) on its own, as % yield change
+# ti(distance, tree age) of one model: surface on a grid (masked far from data) and curves at given tree ages
+dist_age_effects <- function(models, data, model = "m01c", ages, too_far = 0.1) {
+  m <- models[[model_index(models, model)]]$fit
+  sm <- m$smooth[[which(vapply(m$smooth, `[[`, "", "label") == "ti(distance_to_tree_strip,treeage)")]]
+  cols <- sm$first.para:sm$last.para
+  term_eff <- function(dist, age) {
+    nd <- typical_rows(data, length(dist))
+    nd$distance_to_tree_strip <- dist
+    nd$treeage <- age
+    X <- stats::predict(m, nd, type = "lpmatrix")[, cols, drop = FALSE]
+    f <- drop(X %*% stats::coef(m)[cols])
+    se <- sqrt(rowSums((X %*% m$Vp[cols, cols]) * X))
+    data.frame(distance = dist, treeage = age, eff = 100 * (exp(f) - 1),
+               lwr = 100 * (exp(f - 1.96 * se) - 1), upr = 100 * (exp(f + 1.96 * se) - 1))
+  }
+  dr <- range(data$distance_to_tree_strip)
+  g <- expand.grid(dist = seq(dr[1], dr[2], length.out = 100),
+                   age = seq(min(data$treeage), max(data$treeage), length.out = 100))
+  surf <- term_eff(g$dist, g$age)
+  obs <- dplyr::distinct(data, distance_to_tree_strip, treeage)
+  surf$eff[mgcv::exclude.too.far(surf$distance, surf$treeage, obs$distance_to_tree_strip, obs$treeage,
+                                 dist = too_far)] <- NA
+  lines <- dplyr::bind_rows(lapply(ages, function(a) term_eff(seq(dr[1], dr[2], length.out = 100), rep(a, 100))))
+  list(surf = surf, lines = lines, obs = obs)
+}
+
+# a) surfaces for absolute and relative yield side by side, b) curves at three tree ages (dashed = relative)
+plot_dist_age_grid <- function(models, models_rel, data, file, model = "m01c", too_far = 0.1,
+                               ages = stats::quantile(unique(data$treeage), c(0.1, 0.5, 0.9), names = FALSE)) {
+  resp <- c("Absolute yield (t/ha)", "Relative yield")
+  ab <- dist_age_effects(models, data, model, ages, too_far)
+  re <- dist_age_effects(models_rel, data, model, ages, too_far)
+  surf <- dplyr::bind_rows(dplyr::mutate(ab$surf, response = resp[1]),
+                           dplyr::mutate(re$surf, response = resp[2])) |>
+    dplyr::mutate(response = factor(response, levels = resp))
+  lim <- max(abs(surf$eff), na.rm = TRUE)
+  
+  p_surf <- ggplot(surf, aes(distance, treeage)) +
+    geom_raster(aes(fill = eff), interpolate = TRUE) +
+    geom_contour(aes(z = eff), colour = "grey30", linewidth = 0.3, bins = 8, na.rm = TRUE) +
+    geom_point(data = ab$obs, aes(distance_to_tree_strip, treeage), inherit.aes = FALSE,
+               size = 1.2, colour = "grey20") +
+    facet_wrap(~ response, nrow = 1) +
+    scale_fill_gradient2(low = "#E64B35", mid = "white", high = "#3C5488", midpoint = 0,
+                         limits = c(-lim, lim), na.value = NA, name = "Yield change (%)") +
+    guides(fill = guide_colourbar(barwidth = grid::unit(7, "cm"), title.vjust = 0.8)) +
+    scale_x_continuous(expand = c(0, 0)) + scale_y_continuous(expand = c(0, 0)) +
+    labs(x = "Distance to tree strip (m)", y = "Tree age (years)") +
+    theme_bw() +
+    theme(panel.grid = element_blank(), aspect.ratio = 1,
+          strip.background = element_rect(fill = "white", colour = "grey30"))
+  
+  age_text <- function(a) paste(round(a), ifelse(round(a) == 1, "year", "years"))
+  age_lab <- age_text(ages)
+  ln <- dplyr::bind_rows(dplyr::mutate(ab$lines, response = resp[1]),
+                         dplyr::mutate(re$lines, response = resp[2])) |>
+    dplyr::mutate(age = factor(age_text(treeage), levels = age_lab),
+                  response = factor(response, levels = resp))
+  age_cols <- stats::setNames(col_acs_shades, age_lab)
+  
+  p_line <- ggplot(ln, aes(distance, eff, colour = age, linetype = response,
+                           group = interaction(age, response))) +
+    geom_hline(yintercept = 0, linetype = "dotted", colour = "grey40") +
+    geom_ribbon(aes(ymin = lwr, ymax = upr, fill = age), alpha = 0.10, colour = NA) +
+    geom_line(linewidth = 1) +
+    scale_colour_manual(values = age_cols, name = "Tree age") +
+    scale_fill_manual(values = age_cols, name = "Tree age") +
+    scale_linetype_manual(values = c("solid", "dashed"), name = NULL) +
+    labs(x = "Distance to tree strip (m)", y = "Yield change (%)") +
+    theme_bw() +
+    theme(aspect.ratio = 1)
+  
+  p <- patchwork::wrap_plots(p_surf, p_line, ncol = 2, widths = c(2, 1)) +
+    patchwork::plot_layout(guides = "collect") +
+    patchwork::plot_annotation(tag_levels = list(c("a)", "b)"))) &
+    theme(legend.position = "bottom", legend.box = "vertical", legend.box.just = "left")
+  save_plot(p, file, 11, 7.5)
+}
