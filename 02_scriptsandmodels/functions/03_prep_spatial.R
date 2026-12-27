@@ -3,7 +3,7 @@
 dwd_vars <- c(
   prec_mm   = "monthly/precipitation",
   temp_C    = "monthly/air_temperature_mean",
-  sun_MJ_m2 = "monthly/sun"
+  sun_h     = "monthly/sunshine_duration"   # monthly sunshine duration in hours
 )
 
 # downloads DWD monthly grids once into dir (rdwd skips files that already exist)
@@ -18,7 +18,10 @@ extract_climate <- function(fields, years, dir) {
     ym <- stringr::str_extract(basename(paths), "\\d{6}(?=\\.asc)")
     keep <- !is.na(ym) & as.integer(substr(ym, 1, 4)) %in% years
     if (!any(keep)) stop("No DWD grids found for ", v)
-    r <- rdwd::dataDWD(paths[keep], base = rdwd::gridbase, joinbf = TRUE, dir = dir, quiet = TRUE)
+    # only the temperature grids are stored in 1/10 units (1/10 degC); precipitation (mm) and
+    # sunshine duration (h) are not, so the rdwd default of dividing by 10 is switched off for them
+    r <- rdwd::dataDWD(paths[keep], base = rdwd::gridbase, joinbf = TRUE, dir = dir, quiet = TRUE,
+                       dividebyten = v == "temp_C")
     r <- rdwd::projectRasterDWD(terra::rast(r), proj = "seasonal", extent = "seasonal")
     vals <- terra::extract(r, loc)[, -1, drop = FALSE]
     data.frame(
@@ -41,7 +44,7 @@ add_climate <- function(df, climate) {
     dplyr::filter(date >= gs_start_date, date <= gs_end_date) |>
     dplyr::summarise(
       temp_C_mean    = mean(temp_C, na.rm = TRUE),
-      sun_MJ_m2_mean = mean(sun_MJ_m2, na.rm = TRUE),
+      sun_h_mean     = mean(sun_h, na.rm = TRUE),
       precip_mm_sum  = sum(prec_mm, na.rm = TRUE),
       .by = c(field, control_field, gs_start_date, gs_end_date)
     )

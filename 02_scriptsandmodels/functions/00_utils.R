@@ -69,7 +69,7 @@ as_csv_types <- function(df) {
 
 save_table <- function(x, file) {
   dir.create(dirname(file), recursive = TRUE, showWarnings = FALSE)
-  readr::write_csv(as.data.frame(x), file)
+  readr::write_excel_csv(as.data.frame(x), file)
   file
 }
 

@@ -190,3 +190,71 @@ plot_yield_system_jitter <- function(moddata_all, file, y = "yield_tha", ylab = 
         theme_void()
   save_plot(p, file, 6.5, 6.5)
 }
+
+
+# 3) table: n, mean, SD, min, max per site x crop x system ----------------------
+yield_site_crop_table <- function(moddata_all, file, y = "yield_tha") {
+  system_yield_data(moddata_all, y) |>
+    dplyr::summarise(n = dplyr::n(), mean = mean(value), sd = stats::sd(value),
+                     min = min(value), max = max(value), .by = c(field, crop_unified, system)) |>
+    dplyr::mutate(dplyr::across(c(mean, sd, min, max), \(x) round(x, 2))) |>
+    dplyr::arrange(field, crop_unified, system) |>
+    save_table(file)
+}
+
+# 1) one-way ANOVA ACS vs control within every site x crop that has both systems
+#    (years pooled), with Holm correction for the number of tests
+yield_site_crop_tests <- function(moddata_all, file, y = "yield_tha", min_n = 2) {
+  d <- system_yield_data(moddata_all, y)
+  lv <- levels(d$system)
+  d |>
+    dplyr::group_by(field, crop_unified) |>
+    dplyr::filter(all(table(system) >= min_n)) |>
+    dplyr::group_modify(function(g, key) {
+      a <- summary(stats::aov(value ~ system, data = g))[[1]]
+      m <- tapply(g$value, g$system, mean)
+      data.frame(n_acs = sum(g$system == lv[1]), n_control = sum(g$system == lv[2]),
+                 mean_acs = m[[lv[1]]], mean_control = m[[lv[2]]],
+                 diff_pct = 100 * (m[[lv[1]]] / m[[lv[2]]] - 1),
+                 F = a[1, "F value"], df1 = a[1, "Df"], df2 = a[2, "Df"], p = a[1, "Pr(>F)"])
+    }) |>
+    dplyr::ungroup() |>
+    dplyr::mutate(p_holm = stats::p.adjust(p, method = "holm"),
+                  sig = dplyr::case_when(p_holm < 0.001 ~ "***", p_holm < 0.01 ~ "**",
+                                         p_holm < 0.05 ~ "*", .default = "n.s."),
+                  dplyr::across(c(mean_acs, mean_control, diff_pct, F), \(x) round(x, 2)),
+                  dplyr::across(c(p, p_holm), \(x) signif(x, 3))) |>
+    save_table(file)
+}
+
+# 2) boxplots ACS vs control per site, with the per-site ANOVA p-value (crops pooled)
+plot_yield_system_by_site <- function(moddata_all, file, y = "yield_tha", ylab = "Yield (t/ha)") {
+  d <- system_yield_data(moddata_all, y)
+  s <- dplyr::summarise(d, mean = mean(value), sd = stats::sd(value), .by = c(field, system))
+  tests <- d |>
+    dplyr::group_by(field) |>
+    dplyr::filter(dplyr::n_distinct(system) == 2) |>
+    dplyr::group_modify(function(g, key) {
+      a <- summary(stats::aov(value ~ system, data = g))[[1]]
+      data.frame(p = a[1, "Pr(>F)"])
+    }) |>
+    dplyr::ungroup() |>
+    dplyr::mutate(lab = ifelse(p < 0.001, "p < 0.001", paste0("p = ", signif(p, 2))))
+  cols <- stats::setNames(unname(col_system), levels(d$system))
+  p <- ggplot(d, aes(system, value)) +
+    geom_jitter(aes(colour = system), width = 0.15, height = 0, alpha = 0.3, size = 1.1) +
+    geom_boxplot(fill = NA, width = 0.45, outlier.shape = NA, colour = "grey30") +
+    geom_pointrange(data = s, aes(y = mean, ymin = mean - sd, ymax = mean + sd),
+                    colour = "black", shape = 18, size = 0.7, position = position_nudge(x = 0.32)) +
+    geom_text(data = tests, aes(x = 1.5, y = Inf, label = lab), inherit.aes = FALSE,
+              vjust = 1.4, size = 14 / ggplot2::.pt) +
+    facet_wrap(~ field, ncol = 4, scales = "free_y") +
+    scale_colour_manual(values = cols, guide = "none") +
+    scale_y_continuous(expand = expansion(mult = c(0.05, 0.15))) +
+    labs(x = NULL, y = ylab,
+         caption = "Box: median and quartiles; diamond: mean \u00b1 SD; p: one-way ANOVA per site (crops and years pooled)") +
+    theme_bw() +
+    theme(panel.grid.major.x = element_blank(),
+          strip.background = element_rect(fill = "white", colour = "grey30"))
+  save_plot(p, file, 14, 9)
+}

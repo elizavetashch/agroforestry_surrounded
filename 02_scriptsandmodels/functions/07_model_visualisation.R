@@ -202,10 +202,13 @@ plot_distance_by_crop <- function(models, data, file, model = "m01c", ylab = "Pr
 plot_aic <- function(models, file) {
   d <- model_comparison(models) |>
     dplyr::mutate(model = factor(model, levels = rev(vapply(models, `[[`, "", "name"))),
-                  hypothesis_group = dplyr::case_when(
-                    model == "m01d"              ~ "SWF functional effect",
-                    grepl("^m01d", model)        ~ "SWF functional effect",
-                    .default                     = "H2: beyond x in-field interaction"))
+                  hypothesis_group = factor(dplyr::case_when(
+                    grepl("^m00", model)  ~ "Baseline",
+                    grepl("^m01d", model) ~ "H1: functional SWF effect",
+                    grepl("^m01", model)  ~ "H1: beyond the field",
+                    grepl("^m02", model)  ~ "H2: + in-field complexity"),
+                    levels = c("Baseline", "H1: beyond the field", "H1: functional SWF effect",
+                               "H2: + in-field complexity")))
   p <- ggplot(d, aes(delta_AIC, model, fill = hypothesis_group)) +
     geom_col() +
     ggsci::scale_fill_npg() +
@@ -213,7 +216,7 @@ plot_aic <- function(models, file) {
     labs(x = expression(Delta * "AIC (ML) relative to the best model"), y = NULL, fill = NULL) +
     theme_bw() +
     theme(legend.position = "bottom")
-  save_plot(p, file, 7, 4.5)
+  save_plot(p, file, 13, 0.3 * nrow(d) + 2)
 }
 
 # functional SWF effect beta(r) as a ggplot object (purple for agroforestry, yellow for control)
@@ -420,6 +423,62 @@ plot_field_profiles <- function(moddata_all, file, y = "yield_tha", ylab = "Yiel
           strip.text = element_text(size = 13))
   save_plot(p, file, 14, 8)
 }
+
+
+# field profile of one site, split into two periods (before / from split_year)
+add_period <- function(d, split_year) {
+  yr <- as.numeric(as.character(d$year))
+  lab <- function(x, txt) sprintf("%s (%d\u2013%d)", txt, min(x), max(x))
+  before <- yr[yr < split_year]
+  after <- yr[yr >= split_year]
+  lv <- c(lab(before, paste("before", split_year)), lab(after, paste("from", split_year)))
+  d$period <- factor(ifelse(yr < split_year, lv[1], lv[2]), levels = lv)
+  d
+}
+
+plot_field_profiles_period <- function(moddata_all, file, site = "Wendhausen", split_year = 2021,
+                                       y = "yield_tha", ylab = "Yield (t/ha)") {
+  d <- add_period(dplyr::filter(moddata_all, field == site), split_year)
+  d$value <- d[[y]]
+  d$position <- ifelse(d$control_field == "control", "control",
+                       format(d$distance_to_tree_strip, trim = TRUE, drop0trailing = TRUE))
+  lv <- c(as.character(sort(unique(d$distance_to_tree_strip))), "control")
+  d$position <- factor(d$position, levels = lv[lv %in% d$position])
+  s <- d |>
+    dplyr::summarise(mean = mean(value), sd = stats::sd(value), n = dplyr::n(),
+                     .by = c(period, control_field, position)) |>
+    dplyr::mutate(ci = stats::qt(0.975, pmax(n - 1, 1)) * sd / sqrt(n))
+  crops <- d |>
+    dplyr::summarise(crops = paste(sort(unique(as.character(crop_unified))), collapse = ", "), .by = period)
+  p <- ggplot(d, aes(position, value, colour = control_field)) +
+    geom_jitter(width = 0.15, height = 0, alpha = 0.25, size = 1) +
+    geom_errorbar(data = s, aes(y = mean, ymin = mean - sd, ymax = mean + sd), width = 0, linewidth = 0.5) +
+    geom_errorbar(data = s, aes(y = mean, ymin = mean - ci, ymax = mean + ci), width = 0.3, linewidth = 1.1) +
+    geom_point(data = s, aes(y = mean), size = 2.5) +
+    geom_text(data = crops, aes(x = -Inf, y = Inf, label = crops), inherit.aes = FALSE,
+              hjust = -0.05, vjust = 1.5, size = 14 / ggplot2::.pt, colour = "grey30") +
+    facet_wrap(~ period, nrow = 1) +
+    scale_colour_manual(values = col_system) +
+    labs(title = site, x = "Distance to tree strip (m) / control field", y = ylab, colour = NULL,
+         caption = "Points: raw data; thin bar: mean \u00b1 SD; thick bar: 95% CI of the mean") +
+    theme_bw(base_size = 12) +
+    theme(legend.position = "bottom",
+          strip.background = element_rect(fill = col_strip, colour = "grey30"))
+  save_plot(p, file, 12, 6)
+}
+
+# does the distance gradient differ between the periods? two-way ANOVA on ACS plots,
+# distance (factor) x period; the interaction term tests a change of the gradient
+gradient_period_test <- function(moddata_all, file, site = "Wendhausen", split_year = 2021, y = "yield_rel") {
+  d <- add_period(dplyr::filter(moddata_all, field == site, control_field == "agroforestry"), split_year)
+  d$value <- d[[y]]
+  d$distance <- factor(d$distance_to_tree_strip)
+  a <- summary(stats::aov(value ~ distance * period, data = d))[[1]]
+  data.frame(site = site, response = y, term = trimws(rownames(a)), df = a[["Df"]],
+             F = round(a[["F value"]], 2), p = signif(a[["Pr(>F)"]], 3), row.names = NULL) |>
+    save_table(file)
+}
+
 
 # parametric effects of one model, fitted separately for agroforestry and control,
 # as % change in yield with 95% CI
@@ -860,13 +919,14 @@ component_order <- c("Crop", "Environmental", "SWF beyond", "SWF by distance fro
                      "Distance", "Distance by crop", "Distance \u00d7 tree age", "In-field complexity",
                      "SWF beyond \u00d7 in-field", "Shannon \u00d7 in-field")
 
-# matrix of models x building blocks, coloured by AIC, with AIC and deviance explained
+# matrix of models x building blocks, coloured by AIC, with AIC and deviance explained;
+# * = at least one term of the component significant (p < 0.05)
 plot_model_matrix <- function(models, file, title = NULL) {
   nm <- vapply(models, `[[`, "", "name")
   ylab <- stringr::str_wrap(vapply(models, `[[`, "", "hypothesis"), width = 60)
   key <- data.frame(model = nm, row = factor(ylab, levels = rev(ylab)))
   cmp <- model_comparison(models)
-
+  
   comp <- dplyr::bind_rows(lapply(models, function(m) {
     t <- strsplit(sub("^[^~]*~", "", gsub("\\s+", "", m$formula)), "+", fixed = TRUE)[[1]]
     data.frame(model = m$name, component = term_component(t), form = term_form(t))
@@ -876,14 +936,14 @@ plot_model_matrix <- function(models, file, title = NULL) {
     dplyr::left_join(dplyr::select(cmp, model, AIC_ML), by = "model") |>
     dplyr::left_join(component_pvalues(models), by = c("model", "component")) |>
     dplyr::mutate(sig = !is.na(p) & p < 0.05,
-                  alpha = ifelse(sig, 1, 0.3),
+                  label = paste0(form, dplyr::case_when(p < 0.001 ~ "***", p < 0.01 ~ "**", p < 0.05 ~ "*", .default = "")),
                   light = (AIC_ML - min(AIC_ML)) / max(diff(range(AIC_ML)), 1e-9) < 0.5,
-                  text_col = dplyr::case_when(!sig ~ "grey30", light ~ "grey10", .default = "white")) |>
+                  text_col = ifelse(light, "grey10", "white")) |>
     dplyr::left_join(key, by = "model")
-
+  
   comps <- component_order[component_order %in% comp$component]
   stat_cols <- c("AIC (ML)", "Dev. expl.")
-  xlv <- c(comps, " ", stat_cols)
+  xlv <- c(comps, "   ", stat_cols)
   grid <- merge(key, data.frame(component = comps))
   stats <- cmp |>
     dplyr::transmute(model, "AIC (ML)" = sprintf("%.0f", AIC_ML),
@@ -891,19 +951,18 @@ plot_model_matrix <- function(models, file, title = NULL) {
     tidyr::pivot_longer(-model, names_to = "component", values_to = "label") |>
     dplyr::left_join(key, by = "model")
   best <- dplyr::filter(stats, model == cmp$model[which.min(cmp$AIC_ML)])
-
+  
   p <- ggplot(mapping = aes(factor(component, levels = xlv), row)) +
     geom_tile(data = grid, fill = "grey95", colour = "white", linewidth = 0.8) +
-    geom_tile(data = comp, aes(fill = AIC_ML, alpha = alpha), colour = "white", linewidth = 0.8) +
-    geom_text(data = comp, aes(label = form, colour = text_col), size = 14 / ggplot2::.pt, fontface = "bold") +
+    geom_tile(data = comp, aes(fill = AIC_ML), colour = "white", linewidth = 0.8) +
+    geom_text(data = comp, aes(label = label, colour = text_col), size = 14 / ggplot2::.pt, fontface = "bold") +
     geom_text(data = stats, aes(label = label), size = 14 / ggplot2::.pt) +
     geom_text(data = best, aes(label = label), size = 14 / ggplot2::.pt, fontface = "bold") +
     scale_x_discrete(drop = FALSE, position = "top") +
     scale_fill_viridis_c(option = "mako", end = 0.8, direction = -1, name = "AIC (ML)") +
-    scale_alpha_identity() +
     scale_colour_identity() +
     labs(x = NULL, y = NULL,
-         caption = "Filled cell = component in the model, coloured by AIC (ML), lighter = lower AIC (better); s = smooth, l = linear, f = functional.\nFaded cell = no term of the component significant (p \u2265 0.05, REML fit). Deviance explained from the REML fit,\nincluding the random intercept field \u00d7 year \u00d7 crop. Best model in bold.") +
+         caption = "Filled cell = component in the model, coloured by AIC (ML), lighter = lower AIC (better); s = smooth, l = linear, f = functional.\n* = at least one term of the component significant (p < 0.05, REML fit). Deviance explained from the REML fit,\nincluding the random intercept field \u00d7 year \u00d7 crop. Best model in bold.") +
     theme_minimal(base_size = 11) +
     theme(panel.grid = element_blank(),
           axis.text.x.top = element_text(angle = 40, hjust = 0, vjust = 0),
@@ -911,6 +970,7 @@ plot_model_matrix <- function(models, file, title = NULL) {
           legend.position = "right")
   save_plot(p, file, 15, 0.5 * length(models) + 3.5)
 }
+
 
 # distance x tree age interaction ti(distance_to_tree_strip, treeage) on its own, as % yield change
 plot_dist_age_interaction <- function(models, data, file, model = "m01c", too_far = 0.1,

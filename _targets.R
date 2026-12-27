@@ -10,7 +10,7 @@ tar_source(here::here("02_scriptsandmodels", "functions"))
 
 # settings -------------------------------------------------------------------
 
-clim_vars <- c("temp_C_mean", "precip_mm_sum", "sun_MJ_m2_mean")
+clim_vars <- c("temp_C_mean", "precip_mm_sum", "sun_h_mean")
 soil_vars <- c("clay", "sand", "silt")
 
 zuur <- list(
@@ -115,6 +115,8 @@ list(
   tar_target(moddata_ctrl, select_system(moddata_all, "control") |> check_moddata("moddata_ctrl", control = TRUE)),
   tar_target(moddata_csv, save_table(moddata_all, path_out("moddata.csv")), format = "file"),
   tar_target(pca_files, pca_tables(moddata_all, clim_vars, soil_vars, res_dir("01_dataprep")), format = "file"),
+  tar_target(site_predictors, site_predictor_table(moddata_all, file.path(res_dir("01_dataprep"), "site_predictors.csv"),
+                                                   clim_vars, soil_vars), format = "file"),
   
   # (2) data exploration after Zuur et al. 2010 --------------------------------
   tar_target(zuur_dir, res_dir("02_exploration_zuur")),
@@ -132,6 +134,9 @@ list(
   tar_target(add_season_croptype, season_croptype(moddata, zuur_dir), format = "file"), 
   tar_target(site_map, plot_site_map(moddata, dffinal, file.path(zuur_dir, "GermanMap.png")), format = "file"),
   tar_target(season_yield, plot_season_yield(moddata, zuur_dir), format = "file"),
+  tar_target(zuur_overview, plot_zuur_overview(
+    moddata, select_system(moddata_base, "agroforestry"), zuur$y, zuur$covariates, zuur$groups,
+    collin_vars, file.path(zuur_dir, "zuur_overview_acs.png")), format = "file"),
   
   # (2b) data exploration after Zuur et al. 2010, control fields --------------------
   tar_target(zuur_ctrl_dir, res_dir("02_exploration_zuur_control")),
@@ -154,6 +159,9 @@ list(
   tar_target(heatmap_rel, plot_heterogeneity_heatmap(moddata_all, file.path(zuur_dir, "heatmap_infield_beyond_relative_yield.png")), format = "file"),
   tar_target(heatmap_abs, plot_heterogeneity_heatmap(moddata_all, file.path(zuur_dir, "heatmap_infield_beyond_yield_tha.png"),
                                                      y = "yield_tha", ylab = "Yield (t/ha)"), format = "file"),
+  tar_target(zuur_overview_ctrl, plot_zuur_overview(
+    moddata_ctrl, moddata_base_ctrl, zuur_ctrl$y, zuur_ctrl$covariates, zuur_ctrl$groups,
+    collin_vars_ctrl, file.path(zuur_ctrl_dir, "zuur_overview_control.png")), format = "file"),
   # (3) modelling ----------------------------------------------------------------
   tar_target(gamdata, add_swf_matrix(moddata)),
   tar_target(model_spec, model_formulas()),
@@ -189,6 +197,7 @@ list(
   tar_target(fig_smooth_heatmap, plot_smooth_heatmap(models, file.path(model_dir, "effects_smooth_all_models.png")), format = "file"),
   tar_target(fig_swf_profiles, plot_swf_profiles(swf, file.path(model_dir, "swf_profiles_by_field.png")), format = "file"),
   tar_target(fig_yield_by_field, plot_yield_by_field(moddata, file.path(model_dir, "yield_distance_by_field.png")), format = "file"),
+  tar_target(fig_dist_age, plot_dist_age_interaction(models, gamdata, file.path(model_dir, "m01c_distance_treeage_interaction.png")), format = "file"),
   
   # (5) same models with relative yield (yield / maximum yield of the crop) ----
   tar_target(model_spec_rel, model_formulas("yield_rel_crop", crop_main = FALSE)),
@@ -213,6 +222,8 @@ list(
   tar_target(zuur5_heatmap, plot_cor_heatmap(moddata_base, collin_vars, file.path(zuur_dir, "step5_correlation_heatmap.png")), format = "file"),
   tar_target(zuur5_heatmap_ctrl, plot_cor_heatmap(moddata_base_ctrl, collin_vars_ctrl, file.path(zuur_ctrl_dir, "step5_correlation_heatmap.png")), format = "file"),
   tar_target(yield_climate_ts, plot_yield_climate_timeseries(moddata_all, file.path(zuur_dir, "yield_climate_timeseries.png")), format = "file"),
+  tar_target(fig_dist_age_grid, plot_dist_age_grid(models, models_rel, gamdata,
+                                                   file.path(model_dir, "m01c_distance_treeage_abs_rel.png")), format = "file"),
   
   
   # (6) control comparison 
@@ -271,12 +282,22 @@ list(
              format = "file"),
   tar_target(yield_system_tab, yield_system_table(moddata_all, file.path(control_dir, "yield_af_vs_control.csv")), format = "file"),
   tar_target(fig_yield_system, plot_yield_system(moddata_all, file.path(control_dir, "yield_af_vs_control.png")), format = "file"),
+  tar_target(fig_yield_system_jitter, plot_yield_system_jitter(moddata_all, file.path(control_dir, "yield_af_vs_control_jitter.png")), format = "file"),
   # only sites with both field types (without Gladbacherhof and IhingerHof)
   tar_target(yield_system_tab_paired, yield_system_table(moddata_all, file.path(control_dir, "yield_af_vs_control_paired.csv"),
                                                          paired_only = TRUE), format = "file"),
   tar_target(fig_yield_system_paired, plot_yield_system(moddata_all, file.path(control_dir, "yield_af_vs_control_paired.png"),
                                                         paired_only = TRUE), format = "file"),
-  
+  tar_target(yield_site_crop_tab, yield_site_crop_table(moddata_all, file.path(control_dir, "yield_by_site_crop_system.csv")), format = "file"),
+  tar_target(yield_site_crop_test, yield_site_crop_tests(moddata_all, file.path(control_dir, "anova_by_site_crop.csv")), format = "file"),
+  tar_target(fig_yield_system_site, plot_yield_system_by_site(moddata_all, file.path(control_dir, "yield_af_vs_control_by_site.png")), format = "file"),
+  tar_target(fig_profiles_wendhausen, plot_field_profiles_period(moddata_all,
+                                                                 file.path(control_dir, "field_profile_wendhausen_before_after_2021.png")), format = "file"),
+  tar_target(fig_profiles_wendhausen_rel, plot_field_profiles_period(moddata_all,
+                                                                     file.path(control_dir, "field_profile_wendhausen_before_after_2021_relative.png"),
+                                                                     y = "yield_rel", ylab = "Yield relative to field \u00d7 year \u00d7 crop mean"), format = "file"),
+  tar_target(test_gradient_wendhausen, gradient_period_test(moddata_all,
+                                                            file.path(control_dir, "gradient_test_wendhausen_before_after_2021.csv")), format = "file"),
   
   # (9) maps of the agroforestry and control fields, one per site ------------------
   tar_target(map_dir, res_dir("08_field_maps")),

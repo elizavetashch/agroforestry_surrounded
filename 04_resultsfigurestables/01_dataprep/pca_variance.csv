@@ -1,7 +1,7 @@
-pca,statistic,PC1,PC2,PC3
-climate,Standard deviation,1.6212519441418902,0.5352752280993006,0.2915862887712356
-climate,Proportion of Variance,0.87615,0.09551,0.02834
-climate,Cumulative Proportion,0.87615,0.97166,1
-soil,Standard deviation,1.615353594155547,0.6250023542941064,0.0021961274053731213
-soil,Proportion of Variance,0.86979,0.13021,0
-soil,Cumulative Proportion,0.86979,1,1
+﻿"pca","statistic","PC1","PC2","PC3"
+"climate","Standard deviation",1.6219916084063517,0.53343150709889,0.29085056213385857
+"climate","Proportion of Variance",0.87695,0.09485,0.0282
+"climate","Cumulative Proportion",0.87695,0.9718,1
+"soil","Standard deviation",1.615353594155547,0.6250023542941064,0.0021961274053731213
+"soil","Proportion of Variance",0.86979,0.13021,0
+"soil","Cumulative Proportion",0.86979,1,1

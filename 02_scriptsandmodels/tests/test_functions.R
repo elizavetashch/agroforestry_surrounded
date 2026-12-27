@@ -49,7 +49,7 @@ toy <- toy |>
          yield_tha = runif(n(), 4, 8),
          temp_C_mean = 9 + (field == "A") + (year - 2018) / 2,
          precip_mm_sum = 600 + 50 * (field == "A") - 20 * (year - 2018),
-         sun_MJ_m2_mean = 120 + 3 * (year - 2018) + (field == "B"),
+         sun_h_mean = 120 + 3 * (year - 2018) + (field == "B"),
          clay = ifelse(field == "A", 200, 250), sand = ifelse(field == "A", 300, 260),
          silt = ifelse(field == "A", 500, 490),
          AFage = 10, treeage = 3, l_shdi = 1, l_ed = 2, l_np = 3, l_contag = 4, mean_slope = 1,
@@ -57,7 +57,7 @@ toy <- toy |>
   select(-rep)
 swf <- data.frame(field = c("A", "B"), swf_year = 2018, prop_swf_within = 0.1,
                   swf_d100 = 0.2, swf_d200 = 0.3)
-md <- make_moddata(toy, swf, c("temp_C_mean", "precip_mm_sum", "sun_MJ_m2_mean"), c("clay", "sand", "silt"))
+md <- make_moddata(toy, swf, c("temp_C_mean", "precip_mm_sum", "sun_h_mean"), c("clay", "sand", "silt"))
 
 expect("make_moddata keeps all rows", nrow(md) == nrow(toy))
 expect("relative yield of the distance means averages 1 per field x year x crop",

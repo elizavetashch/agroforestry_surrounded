@@ -437,7 +437,7 @@ plot_cor_heatmap <- function(df, vars, file, threshold = 0.7) {
            l_contag = "Contagion", l_ed = "Edge density", l_np = "Number of patches",
            mean_slope = "Slope mean", sd_slope = "Slope SD",
            prop_swf_within = "SWF within field", swf_beyond = "SWF beyond field",
-           temp_C_mean = "Temperature", precip_mm_sum = "Precipitation", sun_MJ_m2_mean = "Solar radiation",
+           temp_C_mean = "Temperature", precip_mm_sum = "Precipitation", sun_h_mean = "Sunshine duration",
            clay = "Clay", sand = "Sand", silt = "Silt", PC1_c = "PC1 climate", PC1_s = "PC1 soil")
   nice <- unname(ifelse(vars %in% names(lab), lab[vars], vars))
   d <- as.data.frame(as.table(r), stringsAsFactors = FALSE)
@@ -467,7 +467,7 @@ plot_cor_heatmap <- function(df, vars, file, threshold = 0.7) {
 plot_yield_climate_timeseries <- function(moddata_all, file, y = "yield_tha", ylab = "Yield (t/ha)",
                                           clim = c(precip_mm_sum  = "Precipitation",
                                                    temp_C_mean    = "Temperature",
-                                                   sun_MJ_m2_mean = "Solar radiation")) {
+                                                   sun_h_mean = "Sunshine duration")) {
   clim_labels <- clim
   d <- moddata_all |>
     dplyr::mutate(year = as.numeric(as.character(year)), value = .data[[y]],
@@ -497,7 +497,7 @@ plot_yield_climate_timeseries <- function(moddata_all, file, y = "yield_tha", yl
               colour = sys_col[["Control"]], alpha = 0.5, linewidth = 0.9) +
     geom_point(data = pts, aes(year, value, colour = crop_unified), size = 2.8) +
     facet_wrap(~ field, ncol = 2, scales = "free_x") +
-    scale_fill_manual(values = c(Precipitation = "#3182BD", Temperature = "#E6550D", "Solar radiation" = "#F2C14E"),
+    scale_fill_manual(values = c(Precipitation = "#3182BD", Temperature = "#E6550D", "Sunshine duration" = "#F2C14E"),
                       name = "Growing-season climate") +
     scale_linetype_manual(values = c(Agroforestry = "solid", Control = "dashed"), name = NULL,
                           guide = guide_legend(override.aes = list(colour = unname(sys_col), alpha = 1))) +
@@ -506,10 +506,127 @@ plot_yield_climate_timeseries <- function(moddata_all, file, y = "yield_tha", yl
     scale_y_continuous(name = ylab, expand = expansion(mult = c(0, 0.05)),
                        sec.axis = sec_axis(~ . / ymax * 100, name = "Climate (% of maximum)")) +
     labs(x = "Year",
-         caption = "Bars: growing-season precipitation sum, mean temperature and mean solar radiation, each in % of its maximum across sites and years") +
+         caption = "Bars: growing-season precipitation sum, mean temperature and mean monthly sunshine duration,\neach in % of its maximum across sites and years") +
     theme_bw() +
     theme(panel.grid.minor = element_blank(),
           strip.background = element_rect(fill = "white", colour = "grey30"),
           legend.position = "right")
   save_plot(p, file, 15, 14)
+}
+
+# supplementary table: site-level predictor values, one row per site x field type;
+# year-dependent predictors are averaged over field x year x crop combinations (not over plots)
+site_predictor_table <- function(moddata_all, file, clim_vars, soil_vars) {
+  vars_const <- c("mean_slope", "sd_slope", soil_vars)
+  vars_year  <- c("l_shdi", "l_contag", "l_ed", "l_np", "prop_swf_within", "swf_beyond", clim_vars)
+  rng <- function(x) if (min(x) == max(x)) as.character(min(x)) else paste0(min(x), "\u2013", max(x))
+  d <- dplyr::mutate(moddata_all, year = as.numeric(as.character(year)))
+  n_plots <- dplyr::summarise(d, n_plots = dplyr::n_distinct(plot), n_obs = dplyr::n(),
+                              .by = c(field, control_field))
+  tab <- d |>
+    dplyr::select(field, control_field, year, crop_unified, treeage, ACSage,
+                  dplyr::all_of(c(vars_const, vars_year))) |>
+    dplyr::distinct() |>
+    dplyr::summarise(
+      years = rng(year),
+      crops = paste(sort(unique(as.character(crop_unified))), collapse = ", "),
+      tree_age = rng(round(treeage)),
+      acs_age = rng(round(ACSage)),
+      dplyr::across(dplyr::all_of(c(vars_const, vars_year)), \(x) round(mean(x, na.rm = TRUE), 2)),
+      .by = c(field, control_field)
+    ) |>
+    dplyr::mutate(tree_age = ifelse(control_field == "control", NA, tree_age),
+                  acs_age = ifelse(control_field == "control", NA, acs_age)) |>
+    dplyr::left_join(n_plots, by = c("field", "control_field")) |>
+    dplyr::relocate(n_plots, n_obs, .after = crops) |>
+    dplyr::arrange(field, control_field)
+  
+  labels <- c(field = "Site", control_field = "Field type", years = "Years", crops = "Crops",
+              n_plots = "Plots", n_obs = "Observations", tree_age = "Tree age (years)",
+              acs_age = "ACS age (years)", mean_slope = "Slope mean (\u00b0)", sd_slope = "Slope SD (\u00b0)",
+              clay = "Clay (g/kg)", sand = "Sand (g/kg)", silt = "Silt (g/kg)",
+              l_shdi = "Shannon diversity", l_contag = "Contagion (%)", l_ed = "Edge density (m/ha)",
+              l_np = "Number of patches", prop_swf_within = "SWF within field",
+              swf_beyond = "SWF beyond field (mean 100\u20131000 m)",
+              temp_C_mean = "Temperature (\u00b0C)", precip_mm_sum = "Precipitation (mm)",
+              sun_h_mean = "Sunshine duration (h/month)")
+  names(tab) <- ifelse(names(tab) %in% names(labels), labels[names(tab)], names(tab))
+  save_table(tab, file)
+}
+
+# one combined figure of the Zuur et al. (2010) data exploration for one field type (panels a-e)
+plot_zuur_overview <- function(df, df_collin, y, covariates, groups, collin_vars, file, threshold = 0.7) {
+  lab <- c(yield_tha = "Yield (t/ha)", yield_rel_crop = "Relative yield",
+           distance_to_tree_strip = "Distance to tree strip", treeage = "Tree age", ACSage = "ACS age",
+           l_shdi = "Shannon diversity", l_contag = "Contagion", l_ed = "Edge density", l_np = "Number of patches",
+           mean_slope = "Slope mean", sd_slope = "Slope SD", prop_swf_within = "SWF within field",
+           swf_beyond = "SWF beyond field", PC1_c = "PC1 climate", PC1_s = "PC1 soil",
+           temp_C_mean = "Temperature", precip_mm_sum = "Precipitation", sun_h_mean = "Sunshine duration",
+           clay = "Clay", sand = "Sand", silt = "Silt", field = "Site", year = "Year",
+           crop_unified = "Crop", crop_season = "Sowing season")
+  nice <- function(v) unname(ifelse(v %in% names(lab), lab[v], v))
+  covs <- numeric_cols(df, covariates)
+  col1 <- col_system[[as.character(unique(df$control_field))[1]]]
+  base <- theme_bw() + theme(panel.grid.minor = element_blank(),
+                             strip.background = element_rect(fill = "white", colour = "grey30"))
+  
+  # a) outliers: Cleveland dotplots of the response and the covariates
+  pa <- df |>
+    dplyr::mutate(.obs = dplyr::row_number()) |>
+    dplyr::select(.obs, dplyr::all_of(c(y, covs))) |>
+    tidyr::pivot_longer(-.obs, names_to = "var", values_to = "value") |>
+    dplyr::mutate(var = factor(nice(var), levels = nice(c(y, covs)))) |>
+    ggplot(aes(value, .obs)) +
+    geom_point(size = 0.6, colour = col1, alpha = 0.6) +
+    facet_wrap(~ var, scales = "free_x", nrow = 2) +
+    labs(title = "Outliers", x = "Value", y = "Order of observation") + base
+  
+  # b) homogeneity of variance: boxplots per group
+  gb <- dplyr::bind_rows(lapply(groups, function(g)
+    data.frame(group = nice(g), level = as.character(df[[g]]), value = df[[y]])))
+  gb$level <- factor(gb$level, levels = unique(gb$level[order(suppressWarnings(as.numeric(gb$level)), gb$level)]))
+  gb$group <- factor(gb$group, levels = nice(groups))
+  pb <- ggplot(gb, aes(level, value)) +
+    geom_boxplot(fill = col1, alpha = 0.35, outlier.size = 0.6) +
+    facet_wrap(~ group, scales = "free_x", nrow = 1) +
+    labs(title = "Homogeneity of variance", x = NULL, y = nice(y)) + base +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  
+  # c) distribution and zeros, d) distribution within crops
+  nz <- sum(df[[y]] == 0, na.rm = TRUE)
+  pc <- ggplot(df, aes(.data[[y]])) +
+    geom_histogram(bins = 30, fill = col1, colour = "white") +
+    labs(title = "Distribution", subtitle = sprintf("Zero yields: %d (%.1f %%)", nz, 100 * nz / nrow(df)),
+         x = nice(y), y = "Count") + base
+  pd <- ggplot(df, aes(.data[[y]])) +
+    geom_histogram(bins = 20, fill = col1, colour = "white") +
+    facet_wrap(~ crop_unified, scales = "free") +
+    labs(title = "Distribution within crops", x = nice(y), y = "Count") + base
+  
+  # e) collinearity of the raw covariates (before PCA)
+  cv <- numeric_cols(df_collin, collin_vars)
+  r <- stats::cor(df_collin[cv], use = "pairwise.complete.obs")
+  cr <- as.data.frame(as.table(r), stringsAsFactors = FALSE)
+  cr <- cr[match(cr$Var1, cv) > match(cr$Var2, cv), ]
+  cr$x <- factor(nice(cr$Var2), levels = nice(cv)[-length(cv)])
+  cr$y <- factor(nice(cr$Var1), levels = rev(nice(cv)[-1]))
+  pe <- ggplot(cr, aes(x, y, fill = Freq)) +
+    geom_tile(colour = "white") +
+    geom_text(data = cr[abs(cr$Freq) >= threshold, ], aes(label = sprintf("%.2f", Freq)),
+              size = 12 / ggplot2::.pt, fontface = "bold") +
+    scale_fill_gradient2(low = "#3C5488", mid = "white", high = "#E64B35", midpoint = 0,
+                         limits = c(-1, 1), name = "Pearson r") +
+    coord_fixed() +
+    labs(title = "Collinearity", x = NULL, y = NULL) +
+    base + theme(axis.text.x = element_text(angle = 45, hjust = 1), panel.grid = element_blank())
+  
+  design <- "
+AAAAAA
+BBBBBB
+CCCEEE
+DDDEEE"
+  p <- patchwork::wrap_plots(A = pa, B = pb, C = pc, D = pd, E = pe, design = design) +
+    patchwork::plot_layout(heights = c(1.1, 1, 1.1, 1.3)) +
+    patchwork::plot_annotation(tag_levels = list(paste0(letters[1:5], ")")))
+  save_plot(p, file, 20, 24)
 }
